@@ -152,7 +152,7 @@ func (s *dueService) CreateManualDebt(ctx context.Context, siteID, userID string
 
 	switch req.Type {
 	case domain.DebtTypeFixture, domain.DebtTypeInvestment:
-		// Demirbaş ve Ekstra Yatırım Giderleri kural gereği doğrudan Ev Sahibi'ne yansıtılır
+		// Fixture and investment expenses are always billed directly to the property owner
 		if apt.OwnerUserID == nil || *apt.OwnerUserID == "" {
 			return nil, ErrOwnerRequiredForFixture
 		}
@@ -160,7 +160,7 @@ func (s *dueService) CreateManualDebt(ctx context.Context, siteID, userID string
 
 	case domain.DebtTypeOther, domain.DebtTypeMonthlyDue:
 		if req.DebtorUserID != nil && *req.DebtorUserID != "" {
-			// Kullanıcı belirtilmişse daireyle ilişkili olmalı
+			// If a debtor is specified, the user must belong to the apartment
 			if (apt.OwnerUserID != nil && *apt.OwnerUserID == *req.DebtorUserID) ||
 				(apt.TenantUserID != nil && *apt.TenantUserID == *req.DebtorUserID) {
 				debtorID = *req.DebtorUserID
@@ -168,7 +168,7 @@ func (s *dueService) CreateManualDebt(ctx context.Context, siteID, userID string
 				return nil, errors.New("seçilen kişi bu dairenin aktif sakini veya maliki değil")
 			}
 		} else {
-			// Belirtilmemişse öncelik kiracıda, yoksa ev sahibinde
+			// Otherwise prefer tenant, falling back to owner
 			if apt.TenantUserID != nil && *apt.TenantUserID != "" {
 				debtorID = *apt.TenantUserID
 			} else if apt.OwnerUserID != nil && *apt.OwnerUserID != "" {
@@ -206,7 +206,7 @@ func (s *dueService) CreateManualDebt(ctx context.Context, siteID, userID string
 		return nil, err
 	}
 
-	// TODO: Bildirim hook noktası — sakinlere manuel borç bildirimi (ilerleyen versiyonlar)
+	// TODO: Notification hook point for manual debt notifications to residents (future versions)
 	slog.Info("manual debt created successfully", "debt_id", created.ID, "site_id", siteID, "apartment_id", req.ApartmentID, "type", req.Type, "amount", req.Amount)
 
 	return created, nil
@@ -244,7 +244,7 @@ func (s *dueService) CreateBulkDebt(ctx context.Context, siteID, userID string, 
 
 		var debtorID string
 
-		// Muhatap belirleme: Demirbaş/Yatırım veya malik hedefli ise ev sahibi zorunludur
+		// Debtor resolution: fixture/investment or owner-targeted debts must be billed to the owner
 		if req.Type == domain.DebtTypeFixture || req.Type == domain.DebtTypeInvestment || (req.DebtorTarget != nil && *req.DebtorTarget == "owner") {
 			if !apt.OwnerUserID.Valid {
 				skippedCount++
@@ -252,7 +252,7 @@ func (s *dueService) CreateBulkDebt(ctx context.Context, siteID, userID string, 
 			}
 			debtorID = repository.UUIDToString(apt.OwnerUserID)
 		} else {
-			// Diğer durumlarda öncelik kiracıda, yoksa ev sahibinde
+			// Otherwise prefer tenant, falling back to owner
 			if apt.TenantUserID.Valid {
 				debtorID = repository.UUIDToString(apt.TenantUserID)
 			} else if apt.OwnerUserID.Valid {
@@ -351,7 +351,7 @@ func (s *dueService) AccrueMonthlyDuesForSite(ctx context.Context, siteID string
 		} else if apt.OwnerUserID.Valid {
 			debtorID = repository.UUIDToString(apt.OwnerUserID)
 		} else {
-			// Hem ev sahibi hem kiracı boş olan daireler tahakkuk ettirilmez
+			// Skip apartments with neither owner nor tenant assigned
 			skippedCount++
 			continue
 		}
@@ -366,9 +366,9 @@ func (s *dueService) AccrueMonthlyDuesForSite(ctx context.Context, siteID string
 
 		if debtID != "" {
 			createdCount++
-			// TODO: Bildirim hook noktası — sakinlere yeni aidat tahakkuku bildirimi (ilerleyen versiyonlar)
+			// TODO: Notification hook point for monthly due accrual notifications to residents (future versions)
 		} else {
-			// Zaten daha önce tahakkuk ettirilmiş (idempotent)
+			// Already accrued previously (idempotent)
 			skippedCount++
 		}
 	}

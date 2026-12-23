@@ -26,14 +26,14 @@ func EnsureDemoData(ctx context.Context, db *pgxpool.Pool) error {
 func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 	slog.Info("demo verisi oluşturuluyor...")
 
-	// 1. Ortak demo şifresi hash'i (Demo1234!)
+	// 1. Shared demo password hash (Demo1234!)
 	demoPasswordHash, err := bcrypt.GenerateFromPassword([]byte("Demo1234!"), bcrypt.DefaultCost)
 	if err != nil {
 		return fmt.Errorf("demo şifre hashlenemedi: %w", err)
 	}
 	hashStr := string(demoPasswordHash)
 
-	// 2. Varsa eski demo kullanıcı ve site kayıtlarını ilişkisel sırayla temizle
+	// 2. Clean up any existing demo user and site records in relational order
 	cleanupSQL := `
 		DO $$
 		DECLARE
@@ -67,7 +67,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		slog.Warn("demo temizlik uyarısı", "error", err)
 	}
 
-	// 3. Demo Site Oluştur
+	// 3. Create demo site
 	siteID := uuid.New().String()
 	_, err = db.Exec(ctx, `
 		INSERT INTO sites (id, name, address, apartment_limit, initial_balance, created_at, updated_at)
@@ -77,7 +77,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		return fmt.Errorf("demo site oluşturulamadı: %w", err)
 	}
 
-	// 4. Demo Site Yöneticisi (Admin) Oluştur
+	// 4. Create demo site admin
 	adminID := uuid.New().String()
 	_, err = db.Exec(ctx, `
 		INSERT INTO users (id, site_id, full_name, phone, email, password_hash, role, is_active, must_change_password, created_at, updated_at)
@@ -87,7 +87,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		return fmt.Errorf("demo yönetici oluşturulamadı: %w", err)
 	}
 
-	// 5. Blokları Oluştur (A Blok ve B Blok)
+	// 5. Create blocks (Block A and Block B)
 	blockAID := uuid.New().String()
 	blockBID := uuid.New().String()
 	_, err = db.Exec(ctx, `INSERT INTO blocks (id, site_id, name) VALUES ($1, $2, 'A Blok'), ($3, $2, 'B Blok')`, blockAID, siteID, blockBID)
@@ -95,7 +95,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		return fmt.Errorf("bloklar oluşturulamadı: %w", err)
 	}
 
-	// 6. Masraf Kategorilerini Oluştur
+	// 6. Create expense categories
 	categories := []struct {
 		ID   string
 		Name string
@@ -120,7 +120,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		categoryMap[cat.Name] = cat.ID
 	}
 
-	// 7. Sayaç Türlerini Oluştur (Su, Doğal Gaz, Elektrik)
+	// 7. Create meter types (Water, Natural Gas, Electricity)
 	meterTypes := []struct {
 		ID   string
 		Name string
@@ -142,7 +142,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		}
 	}
 
-	// 8. 10 Daire Sakinlerini Oluştur
+	// 8. Create residents for 10 apartments
 	type DemoApartment struct {
 		ID          string
 		BlockID     string
@@ -158,13 +158,13 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 	}
 
 	demoApts := []DemoApartment{
-		// A Blok
+		// Block A
 		{uuid.New().String(), blockAID, "1", 1, true, "Ahmet Yılmaz (Yönetici)", "05551234567", adminID, "", "", nil},
 		{uuid.New().String(), blockAID, "2", 1, false, "Kemal Sunal", "05321010001", uuid.New().String(), "Can Arslan", "05423010001", ptrStr(uuid.New().String())},
 		{uuid.New().String(), blockAID, "3", 2, false, "Ayşe Çelik", "05321010002", uuid.New().String(), "", "", nil},
 		{uuid.New().String(), blockAID, "4", 2, false, "Mustafa Şahin", "05321010003", uuid.New().String(), "Deniz Yıldırım", "05423010002", ptrStr(uuid.New().String())},
 		{uuid.New().String(), blockAID, "5", 3, false, "Fatma Koç", "05321010004", uuid.New().String(), "", "", nil},
-		// B Blok
+		// Block B
 		{uuid.New().String(), blockBID, "6", 1, false, "Ali Demir", "05321010005", uuid.New().String(), "Emre Aydın", "05423010003", ptrStr(uuid.New().String())},
 		{uuid.New().String(), blockBID, "7", 1, false, "Zeynep Öztürk", "05321010006", uuid.New().String(), "", "", nil},
 		{uuid.New().String(), blockBID, "8", 2, false, "Burak Yıldız", "05321010007", uuid.New().String(), "Selin Güneş", "05423010004", ptrStr(uuid.New().String())},
@@ -202,7 +202,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		}
 	}
 
-	// 9. Aidat Oranları
+	// 9. Due rates
 	_, err = db.Exec(ctx, `
 		INSERT INTO due_rates (id, site_id, amount, valid_from, created_by, created_at)
 		VALUES 
@@ -213,7 +213,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		slog.Warn("aidat oranları eklenemedi", "error", err)
 	}
 
-	// 10. Aidat Tahakkukları ve Ödemeleri (Temmuz, Ağustos, Eylül, Ekim 2026)
+	// 10. Monthly dues and payments (July, August, September, October 2026)
 	type MonthlyAccrual struct {
 		MonthDate   string
 		MonthLabel  string
@@ -349,7 +349,7 @@ func ForceSeedDemoData(ctx context.Context, db *pgxpool.Pool) error {
 		}
 	}
 
-	// 12. Elektrik Faturası Dağıtımı (Sayaç Okuma / Consumption Period)
+	// 12. Electricity bill distribution (consumption period)
 	periodID := uuid.New().String()
 	_, err = db.Exec(ctx, `
 		INSERT INTO consumption_periods (

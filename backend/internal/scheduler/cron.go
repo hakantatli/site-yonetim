@@ -23,8 +23,8 @@ func NewScheduler(dueService service.DueService) *Scheduler {
 }
 
 func (s *Scheduler) Start() error {
-	// Her ayın 1'inde gece saat 00:00'da tüm siteler için otomatik aidat tahakkuku
-	// Cron ifadesi: minute(0) hour(0) day_of_month(1) month(*) day_of_week(*)
+	// Automatic monthly dues accrual for all sites at 00:00 on the 1st of every month
+	// Cron expression: minute(0) hour(0) day_of_month(1) month(*) day_of_week(*)
 	_, err := s.cron.AddFunc("0 0 1 * *", func() {
 		slog.Info("cron: executing monthly dues auto-accrual job")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

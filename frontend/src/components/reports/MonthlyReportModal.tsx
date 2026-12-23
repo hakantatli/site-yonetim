@@ -199,7 +199,7 @@ export function MonthlyReportModal({
         return `${TURKISH_MONTH_NAMES[mIdx]} ${y}`;
       });
 
-      // If description has no month mentioned and belongs to periodic items (fatura, bakım, aidat vb.), prepend month from expense_date
+      // If description has no month mentioned and belongs to periodic items (bill, maintenance, dues, etc.), prepend month from expense_date
       const hasMonth = /(?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)\s+\d{4}/i.test(desc);
       if (!hasMonth && /fatura|bakım|aidat|tüketim|onarım|servis/i.test(`${exp.category_name} ${desc}`)) {
         const expPeriod = formatPeriodMonthYear(exp.expense_date, '');
@@ -592,7 +592,7 @@ export function MonthlyReportModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Rapor Türü Değiştirici */}
+            {/* Report Type Switcher */}
             <div className="flex rounded-xl bg-slate-200/80 p-1 text-xs font-semibold">
               <button
                 type="button"
@@ -614,7 +614,7 @@ export function MonthlyReportModal({
               </button>
             </div>
 
-            {/* Dönem / Ay Seçici */}
+            {/* Period / Month Selector */}
             <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-xs">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               <input
@@ -625,7 +625,7 @@ export function MonthlyReportModal({
               />
             </div>
 
-            {/* Yazdır Butonu */}
+            {/* Print Button */}
             <button
               type="button"
               onClick={handlePrint}

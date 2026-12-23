@@ -94,7 +94,7 @@ export function MeterTypesModal({ isOpen, onClose, siteId }: MeterTypesModalProp
           </div>
         )}
 
-        {/* Yeni Sayaç Türü Ekle Formu */}
+        {/* Add New Meter Type Form */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -131,7 +131,7 @@ export function MeterTypesModal({ isOpen, onClose, siteId }: MeterTypesModalProp
           </button>
         </form>
 
-        {/* Sayaç Türleri Listesi */}
+        {/* Meter Types List */}
         <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
           {isLoading ? (
             <div className="text-center py-6 text-slate-400 text-xs flex items-center justify-center gap-2">

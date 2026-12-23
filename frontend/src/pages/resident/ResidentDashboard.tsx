@@ -202,7 +202,7 @@ export function ResidentDashboard() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
-        {/* Hoş Geldiniz Kartı */}
+        {/* Welcome Card */}
         <div className="bg-gradient-to-r from-emerald-800 to-teal-700 text-white rounded-3xl p-6 sm:p-8 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-2">
@@ -316,11 +316,11 @@ export function ResidentDashboard() {
           </div>
         </div>
 
-        {/* Tab 0: Borç & Ödemelerim */}
+        {/* Tab 0: Debts & Payments */}
         {activeTab === 'debts' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Açık Borçlar */}
+              {/* Open Debts */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6">
                 <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
                   <CreditCard className="w-5 h-5 text-rose-600" />
@@ -377,7 +377,7 @@ export function ResidentDashboard() {
                 )}
               </div>
 
-              {/* Geçmiş Ödemeler */}
+              {/* Past Payments */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6">
                 <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
                   <History className="w-5 h-5 text-emerald-600" />
@@ -430,7 +430,7 @@ export function ResidentDashboard() {
           </div>
         )}
 
-        {/* Tab 1: Şeffaf Kasa */}
+        {/* Tab 1: Transparent Treasury */}
         {activeTab === 'treasury' && (
           <div className="space-y-6">
             {isLoadingTreasury ? (
@@ -440,9 +440,9 @@ export function ResidentDashboard() {
               </div>
             ) : (
               <>
-                {/* Kasa Metrik Kartları */}
+                {/* Treasury Metric Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {/* Net Kasa Bakiyesi */}
+                  {/* Net Treasury Balance */}
                   <div
                     className={`p-6 rounded-3xl border shadow-xs ${
                       (treasuryData?.net_balance ?? 0) >= 0
@@ -470,7 +470,7 @@ export function ResidentDashboard() {
                     </div>
                   </div>
 
-                  {/* Açılış / Devir Bakiyesi */}
+                  {/* Opening / Carried-Over Balance */}
                   <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -510,7 +510,7 @@ export function ResidentDashboard() {
                     </div>
                   </div>
 
-                  {/* Toplam Gider */}
+                  {/* Total Expense */}
                   <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -532,9 +532,9 @@ export function ResidentDashboard() {
                   </div>
                 </div>
 
-                {/* İki Kolonlu Bölüm: Kategori Dağılımı ve Aylık Nakit Akışı */}
+                {/* Two-Column Section: Category Breakdown and Monthly Cash Flow */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Kategori Bazlı Gider Dağılımı (1 Kolon) */}
+                  {/* Expense Breakdown by Category (1 Column) */}
                   <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 lg:col-span-1">
                     <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
@@ -574,7 +574,7 @@ export function ResidentDashboard() {
                     )}
                   </div>
 
-                  {/* Aylık Nakit Akışı Geçmişi Tablosu (2 Kolon) */}
+                  {/* Monthly Cash Flow History Table (2 Columns) */}
                   <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 lg:col-span-2">
                     <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
@@ -639,7 +639,7 @@ export function ResidentDashboard() {
           </div>
         )}
 
-        {/* Tab 2: Sayaç & Tüketim */}
+        {/* Tab 2: Meters & Consumption */}
         {activeTab === 'meters' && (
           <div className="space-y-6">
             {isLoadingMeters ? (
@@ -659,7 +659,7 @@ export function ResidentDashboard() {
               </div>
             ) : (
               <>
-                {/* Metrik Kartları */}
+                {/* Metric Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-1">
@@ -707,7 +707,7 @@ export function ResidentDashboard() {
                   </div>
                 </div>
 
-                {/* Dönemler Listesi */}
+                {/* Periods List */}
                 <div className="space-y-4">
                   {meterHistory.map((item) => {
                     const isPaid = item.debt_status === 'paid';
@@ -718,7 +718,7 @@ export function ResidentDashboard() {
                         key={item.reading_id}
                         className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden transition-all hover:border-slate-300"
                       >
-                        {/* Başlık Satırı */}
+                        {/* Header Row */}
                         <div className="p-5 bg-slate-50/75 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shadow-xs">
@@ -782,7 +782,7 @@ export function ResidentDashboard() {
 
                         {/* Detaylar Grid */}
                         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                          {/* Daire Sayaç Bilgileri */}
+                          {/* Apartment Meter Info */}
                           <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100/80 space-y-2.5">
                             <div className="flex items-center gap-2 text-emerald-900 font-bold border-b border-emerald-100 pb-2">
                               <Gauge className="w-4 h-4 text-emerald-600" />
@@ -820,7 +820,7 @@ export function ResidentDashboard() {
                             </div>
                           </div>
 
-                          {/* Bina & Ortak Alan Bilgileri */}
+                          {/* Building & Common Area Info */}
                           <div className="p-4 rounded-2xl bg-blue-50/40 border border-blue-100/80 space-y-2.5">
                             <div className="flex items-center gap-2 text-blue-900 font-bold border-b border-blue-100 pb-2">
                               <Building className="w-4 h-4 text-blue-600" />
@@ -859,7 +859,7 @@ export function ResidentDashboard() {
                           </div>
                         </div>
 
-                        {/* Alt Açıklama */}
+                        {/* Footer Note */}
                         <div className="px-5 py-3 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
                           <div className="flex items-center gap-1.5">
                             <Info className="w-3.5 h-3.5 text-slate-400" />
@@ -904,7 +904,7 @@ export function ResidentDashboard() {
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Acil Durum Uyarısı */}
+                {/* Urgent Alert */}
                 {announcements.some((a) => a.priority === 'urgent') && (
                   <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-3">
                     <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />

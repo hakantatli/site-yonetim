@@ -32,8 +32,8 @@ type Apartment struct {
 
 type ResidentInput struct {
 	FullName string  `json:"full_name"`
-	Phone    string  `json:"phone"`           // Zorunlu alan
-	Email    *string `json:"email,omitempty"` // Opsiyonel alan
+	Phone    string  `json:"phone"`           // Required field
+	Email    *string `json:"email,omitempty"` // Optional field
 	Password string  `json:"password"`
 }
 
@@ -58,8 +58,8 @@ type UpdateApartmentRequest struct {
 
 type AssignResidentRequest struct {
 	FullName string  `json:"full_name"`
-	Phone    string  `json:"phone"`           // Zorunlu alan
-	Email    *string `json:"email,omitempty"` // Opsiyonel alan
+	Phone    string  `json:"phone"`           // Required field
+	Email    *string `json:"email,omitempty"` // Optional field
 	Password string  `json:"password"`
 }
 

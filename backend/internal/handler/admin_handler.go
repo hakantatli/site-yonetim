@@ -25,6 +25,11 @@ type AdminHandler struct {
 	meterService        service.MeterService
 	announcementService service.AnnouncementService
 	siteService         service.SiteService
+	billParserService   service.BillParserService
+}
+
+func (h *AdminHandler) SetBillParserService(billParserService service.BillParserService) {
+	h.billParserService = billParserService
 }
 
 func NewAdminHandler(
@@ -115,7 +120,7 @@ func (h *AdminHandler) Routes() chi.Router {
 	r.Get("/treasury", h.GetTreasurySummary)
 	r.Patch("/treasury/initial-balance", h.UpdateTreasuryInitialBalance)
 
-	// Meters (Sayaçlar & Faturalandırma)
+	// Meters & Utility Billing
 	r.Get("/meters/types", h.ListMeterTypes)
 	r.Post("/meters/types", h.CreateMeterType)
 	r.Patch("/meters/types/{id}", h.UpdateMeterType)
@@ -123,6 +128,7 @@ func (h *AdminHandler) Routes() chi.Router {
 	r.Get("/meters/previous-readings", h.GetPreviousReadings)
 	r.Get("/meters/periods", h.ListConsumptionPeriods)
 	r.Post("/meters/periods", h.CreateConsumptionPeriod)
+	r.Post("/meters/parse-invoice", h.ParseMeterInvoice)
 	r.Get("/meters/periods/{id}", h.GetConsumptionPeriod)
 	r.Get("/meters/periods/{id}/invoice", h.GetConsumptionPeriodInvoice)
 	r.Delete("/meters/periods/{id}", h.DeleteConsumptionPeriod)
@@ -1158,7 +1164,7 @@ func (h *AdminHandler) DeleteExpense(w http.ResponseWriter, r *http.Request) {
 }
 
 // ─────────────────────────────────────────────
-// Treasury (Kasa)
+// Treasury
 // ─────────────────────────────────────────────
 
 func (h *AdminHandler) GetTreasurySummary(w http.ResponseWriter, r *http.Request) {
@@ -1203,7 +1209,7 @@ func (h *AdminHandler) UpdateTreasuryInitialBalance(w http.ResponseWriter, r *ht
 }
 
 // ─────────────────────────────────────────────
-// Meters (Sayaçlar & Faturalandırma)
+// Meters & Utility Billing
 // ─────────────────────────────────────────────
 
 func (h *AdminHandler) ListMeterTypes(w http.ResponseWriter, r *http.Request) {
@@ -1448,6 +1454,60 @@ func (h *AdminHandler) DeleteConsumptionPeriod(w http.ResponseWriter, r *http.Re
 	}
 
 	respondJSON(w, http.StatusOK, map[string]string{"message": "faturalandırma oturumu ve ilişkili borçlar başarıyla silindi"})
+}
+
+func (h *AdminHandler) ParseMeterInvoice(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.getSiteID(r); err != nil {
+		respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
+	if h.billParserService == nil {
+		respondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": service.ErrBillParserNotConfigured.Error()})
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 3*1024*1024)
+	if err := r.ParseMultipartForm(3 * 1024 * 1024); err != nil {
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "dosya boyutu en fazla 2 MB olabilir veya form geçersiz"})
+		return
+	}
+
+	file, fileHeader, err := r.FormFile("invoice")
+	if err != nil || file == nil {
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "lütfen bir fatura PDF dosyası seçin"})
+		return
+	}
+	defer file.Close()
+
+	if fileHeader.Size > service.MaxInvoiceFileSize {
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": service.ErrInvoiceFileTooLarge.Error()})
+		return
+	}
+
+	fileBytes, err := io.ReadAll(file)
+	if err != nil {
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "dosya okunamadı"})
+		return
+	}
+
+	parsed, err := h.billParserService.ParseBillPDF(r.Context(), fileHeader.Filename, fileBytes)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrBillParserNotConfigured):
+			respondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		case errors.Is(err, service.ErrBillParserPDFOnly),
+			errors.Is(err, service.ErrInvoiceFileTooLarge),
+			errors.Is(err, service.ErrInvalidInvoiceFileType):
+			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		case errors.Is(err, service.ErrBillParserRateLimited):
+			respondJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+		default:
+			respondJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	respondJSON(w, http.StatusOK, parsed)
 }
 
 // Announcements Handlers

@@ -1,0 +1,399 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hakantatli/site-yonetim/internal/domain"
+)
+
+const (
+	defaultOpenRouterBaseURL   = "https://openrouter.ai/api/v1"
+	defaultOpenRouterModel     = "nvidia/nemotron-3-ultra-550b-a55b:free"
+	defaultOpenRouterPDFEngine = "cloudflare-ai"
+	billParserHTTPTimeout      = 50 * time.Second
+)
+
+var (
+	ErrBillParserNotConfigured = errors.New("otomatik fatura okuma için OpenRouter API anahtarı tanımlı değil")
+	ErrBillParserPDFOnly       = errors.New("otomatik indeks okuma yalnızca PDF faturalarda desteklenir; görsel dosyalar ek olarak kaydedilmeye devam eder")
+	ErrBillParserRateLimited   = errors.New("yapay zeka servisi şu an yoğun, lütfen birkaç saniye sonra tekrar deneyin")
+	ErrBillParserFailed        = errors.New("fatura bilgileri otomatik okunamadı, lütfen alanları manuel doldurun")
+
+	periodRegex = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
+)
+
+const billParserSystemPrompt = `Sen Türkiye'deki elektrik, su, doğal gaz ve ısı/kalorimetre kurum faturalarından (İSKİ, İGDAŞ, BEDAŞ, CK Enerji, Enerjisa, ASKİ, İZSU, BUSKİ vb.) yapılandırılmış veri çıkaran bir ayrıştırma motorusun.
+
+Kurallar:
+- Yalnızca tek bir geçerli JSON nesnesi döndür; markdown kod bloğu veya açıklama metni ekleme.
+- Belgede açıkça görünmeyen veya emin olmadığın alanlar için null döndür, değer uydurma.
+- Sayısal alanlarda ondalık ayırıcı olarak nokta (.) kullan, binlik ayırıcı kullanma (örnek: 4850.50).
+- Çıkarılacak JSON şeması:
+{
+  "period": "YYYY-MM formatında fatura dönemi (ör. 2026-11) veya null",
+  "bill_date": "YYYY-MM-DD formatında fatura tarihi veya null",
+  "bill_no": "fatura numarası veya null",
+  "total_bill_amount": "ödenecek toplam fatura tutarı (sayı) veya null",
+  "main_meter_previous": "ana sayaç ilk endeksi (sayı) veya null",
+  "main_meter_current": "ana sayaç son endeksi (sayı) veya null",
+  "meter_type_hint": "su | elektrik | dogalgaz | isitma | null",
+  "description": "kurum adı ve dönemi içeren kısa özet (ör. İSKİ Kasım 2026 su faturası) veya null"
+}
+- Çok zamanlı elektrik faturalarında (T1/T2/T3) tekil toplam endeks yoksa ana sayaç ilk/son endeksi için null döndür.
+- İlk/son endeks yerine tüketim farkı yazma; yalnızca gerçek sayaç okuma değerlerini döndür.`
+
+type BillParserService interface {
+	ParseBillPDF(ctx context.Context, fileName string, pdfData []byte) (*domain.ParsedBillData, error)
+}
+
+type BillParserConfig struct {
+	APIKey     string
+	Model      string
+	BaseURL    string
+	PDFEngine  string
+	HTTPClient *http.Client
+}
+
+type openRouterBillParserService struct {
+	apiKey     string
+	model      string
+	baseURL    string
+	pdfEngine  string
+	httpClient *http.Client
+}
+
+func NewBillParserService(cfg BillParserConfig) BillParserService {
+	model := strings.TrimSpace(cfg.Model)
+	if model == "" {
+		model = defaultOpenRouterModel
+	}
+	baseURL := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	if baseURL == "" {
+		baseURL = defaultOpenRouterBaseURL
+	}
+	pdfEngine := strings.TrimSpace(cfg.PDFEngine)
+	if pdfEngine == "" {
+		pdfEngine = defaultOpenRouterPDFEngine
+	}
+	client := cfg.HTTPClient
+	if client == nil {
+		// Stay below the server's 60s request timeout so OpenRouter timeouts return a clean error.
+		client = &http.Client{Timeout: billParserHTTPTimeout}
+	}
+	return &openRouterBillParserService{
+		apiKey:     strings.TrimSpace(cfg.APIKey),
+		model:      model,
+		baseURL:    baseURL,
+		pdfEngine:  pdfEngine,
+		httpClient: client,
+	}
+}
+
+type openRouterChatRequest struct {
+	Model       string              `json:"model"`
+	Temperature float64             `json:"temperature"`
+	Messages    []openRouterMessage `json:"messages"`
+	Plugins     []openRouterPlugin  `json:"plugins,omitempty"`
+}
+
+type openRouterMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+type openRouterContentPart struct {
+	Type string              `json:"type"`
+	Text string              `json:"text,omitempty"`
+	File *openRouterFilePart `json:"file,omitempty"`
+}
+
+type openRouterFilePart struct {
+	Filename string `json:"filename"`
+	FileData string `json:"file_data"`
+}
+
+type openRouterPlugin struct {
+	ID  string               `json:"id"`
+	PDF *openRouterPDFConfig `json:"pdf,omitempty"`
+}
+
+type openRouterPDFConfig struct {
+	Engine string `json:"engine"`
+}
+
+type openRouterChatResponse struct {
+	Choices []struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	} `json:"choices"`
+	Error *struct {
+		Message string `json:"message"`
+		Code    any    `json:"code"`
+	} `json:"error,omitempty"`
+}
+
+func (s *openRouterBillParserService) ParseBillPDF(ctx context.Context, fileName string, pdfData []byte) (*domain.ParsedBillData, error) {
+	if s.apiKey == "" {
+		return nil, ErrBillParserNotConfigured
+	}
+
+	var namePtr *string
+	cleanName := strings.TrimSpace(fileName)
+	if cleanName != "" {
+		namePtr = &cleanName
+	}
+
+	detectedType, err := validateInvoiceFile(namePtr, pdfData)
+	if err != nil {
+		return nil, err
+	}
+	if detectedType != "application/pdf" {
+		return nil, ErrBillParserPDFOnly
+	}
+
+	if cleanName == "" {
+		cleanName = "fatura.pdf"
+	}
+
+	body, err := s.callOpenRouter(ctx, cleanName, pdfData)
+	if err != nil {
+		return nil, err
+	}
+
+	return parseBillResponseJSON(body)
+}
+
+func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileName string, pdfData []byte) (string, error) {
+	dataURI := "data:application/pdf;base64," + base64.StdEncoding.EncodeToString(pdfData)
+
+	reqPayload := openRouterChatRequest{
+		Model:       s.model,
+		Temperature: 0,
+		Messages: []openRouterMessage{
+			{
+				Role:    "system",
+				Content: billParserSystemPrompt,
+			},
+			{
+				Role: "user",
+				Content: []openRouterContentPart{
+					{
+						Type: "text",
+						Text: "Bu fatura PDF belgesinden dönem, fatura tarihi, fatura no, toplam tutar, ana sayaç ilk/son endeks ve hizmet türü bilgilerini JSON olarak çıkar.",
+					},
+					{
+						Type: "file",
+						File: &openRouterFilePart{
+							Filename: fileName,
+							FileData: dataURI,
+						},
+					},
+				},
+			},
+		},
+		Plugins: []openRouterPlugin{
+			{
+				ID:  "file-parser",
+				PDF: &openRouterPDFConfig{Engine: s.pdfEngine},
+			},
+		},
+	}
+
+	jsonBytes, err := json.Marshal(reqPayload)
+	if err != nil {
+		return "", ErrBillParserFailed
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, s.baseURL+"/chat/completions", bytes.NewReader(jsonBytes))
+	if err != nil {
+		return "", ErrBillParserFailed
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+s.apiKey)
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("HTTP-Referer", "https://binaportal.com")
+	httpReq.Header.Set("X-Title", "BinaPortal")
+
+	resp, err := s.httpClient.Do(httpReq)
+	if err != nil {
+		slog.Warn("openrouter request failed", "error", err)
+		return "", ErrBillParserFailed
+	}
+	defer resp.Body.Close()
+
+	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", ErrBillParserFailed
+	}
+
+	if resp.StatusCode == http.StatusTooManyRequests {
+		slog.Warn("openrouter rate limited", "status", resp.StatusCode, "body", truncateForLog(respBytes))
+		return "", ErrBillParserRateLimited
+	}
+
+	var parsedResp openRouterChatResponse
+	_ = json.Unmarshal(respBytes, &parsedResp)
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || parsedResp.Error != nil {
+		slog.Warn("openrouter returned error", "status", resp.StatusCode, "body", truncateForLog(respBytes))
+		return "", ErrBillParserFailed
+	}
+
+	if len(parsedResp.Choices) == 0 || strings.TrimSpace(parsedResp.Choices[0].Message.Content) == "" {
+		slog.Warn("openrouter returned empty choices", "body", truncateForLog(respBytes))
+		return "", ErrBillParserFailed
+	}
+
+	return parsedResp.Choices[0].Message.Content, nil
+}
+
+// parseBillResponseJSON extracts and validates JSON from LLM output, tolerating markdown fences and numeric strings.
+func parseBillResponseJSON(rawContent string) (*domain.ParsedBillData, error) {
+	jsonStr := extractJSONObject(rawContent)
+	if jsonStr == "" {
+		slog.Warn("bill parser output missing json object", "raw", truncateForLog([]byte(rawContent)))
+		return nil, ErrBillParserFailed
+	}
+
+	var raw struct {
+		Period            *string `json:"period"`
+		BillDate          *string `json:"bill_date"`
+		BillNo            *string `json:"bill_no"`
+		TotalBillAmount   any     `json:"total_bill_amount"`
+		MainMeterPrevious any     `json:"main_meter_previous"`
+		MainMeterCurrent  any     `json:"main_meter_current"`
+		MeterTypeHint     *string `json:"meter_type_hint"`
+		Description       *string `json:"description"`
+	}
+	if err := json.Unmarshal([]byte(jsonStr), &raw); err != nil {
+		slog.Warn("bill parser failed to decode json", "error", err, "json", truncateForLog([]byte(jsonStr)))
+		return nil, ErrBillParserFailed
+	}
+
+	result := &domain.ParsedBillData{
+		TotalBillAmount:   parseNonNegativeNumber(raw.TotalBillAmount),
+		MainMeterPrevious: parseNonNegativeNumber(raw.MainMeterPrevious),
+		MainMeterCurrent:  parseNonNegativeNumber(raw.MainMeterCurrent),
+		BillNo:            trimOptionalString(raw.BillNo),
+		Description:       trimOptionalString(raw.Description),
+		MeterTypeHint:     normalizeMeterTypeHint(raw.MeterTypeHint),
+	}
+
+	if p := trimOptionalString(raw.Period); p != nil && periodRegex.MatchString(*p) {
+		result.Period = p
+	}
+	if d := trimOptionalString(raw.BillDate); d != nil {
+		if _, err := time.Parse("2006-01-02", *d); err == nil {
+			result.BillDate = d
+		}
+	}
+
+	if result.TotalBillAmount != nil && *result.TotalBillAmount == 0 {
+		result.TotalBillAmount = nil
+	}
+
+	return result, nil
+}
+
+func extractJSONObject(s string) string {
+	trimmed := strings.TrimSpace(s)
+	trimmed = strings.TrimPrefix(trimmed, "```json")
+	trimmed = strings.TrimPrefix(trimmed, "```JSON")
+	trimmed = strings.TrimPrefix(trimmed, "```")
+	trimmed = strings.TrimSuffix(trimmed, "```")
+	trimmed = strings.TrimSpace(trimmed)
+
+	start := strings.IndexByte(trimmed, '{')
+	end := strings.LastIndexByte(trimmed, '}')
+	if start == -1 || end == -1 || end <= start {
+		return ""
+	}
+	return trimmed[start : end+1]
+}
+
+func parseNonNegativeNumber(v any) *float64 {
+	if v == nil {
+		return nil
+	}
+	var val float64
+	switch typed := v.(type) {
+	case float64:
+		val = typed
+	case string:
+		cleaned := strings.TrimSpace(typed)
+		if cleaned == "" || strings.EqualFold(cleaned, "null") {
+			return nil
+		}
+		// Handle Turkish decimal comma (e.g. "4850,50" or "4.850,50") when present.
+		if strings.Contains(cleaned, ",") {
+			cleaned = strings.ReplaceAll(cleaned, ".", "")
+			cleaned = strings.ReplaceAll(cleaned, ",", ".")
+		}
+		parsed, err := strconv.ParseFloat(cleaned, 64)
+		if err != nil {
+			return nil
+		}
+		val = parsed
+	default:
+		return nil
+	}
+	if val < 0 {
+		return nil
+	}
+	return &val
+}
+
+func trimOptionalString(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*v)
+	if trimmed == "" || strings.EqualFold(trimmed, "null") {
+		return nil
+	}
+	return &trimmed
+}
+
+func normalizeMeterTypeHint(v *string) *string {
+	trimmed := trimOptionalString(v)
+	if trimmed == nil {
+		return nil
+	}
+	lower := strings.ToLower(*trimmed)
+	switch {
+	case strings.Contains(lower, "su") || strings.Contains(lower, "water"):
+		res := "su"
+		return &res
+	case strings.Contains(lower, "elektrik") || strings.Contains(lower, "electric"):
+		res := "elektrik"
+		return &res
+	case strings.Contains(lower, "gaz") || strings.Contains(lower, "gas"):
+		res := "dogalgaz"
+		return &res
+	case strings.Contains(lower, "ısı") || strings.Contains(lower, "isi") || strings.Contains(lower, "kalorimetre") || strings.Contains(lower, "heat"):
+		res := "isitma"
+		return &res
+	default:
+		return nil
+	}
+}
+
+func truncateForLog(b []byte) string {
+	const maxLen = 500
+	if len(b) <= maxLen {
+		return string(b)
+	}
+	return fmt.Sprintf("%s...(truncated)", string(b[:maxLen]))
+}

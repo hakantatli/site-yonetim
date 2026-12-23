@@ -44,14 +44,14 @@ func TestMeterService_CreateConsumptionPeriod_Reconciliation(t *testing.T) {
 
 	svc := NewMeterService(meterRepo, aptRepo, debtRepo)
 
-	// Fatura: 1000 TL, Ana Sayaç: 100 -> 200 (100 m³ tüketim) -> Birim fiyat = 10 TL/m³
-	// Daire 1: 10 -> 40 (30 m³ tüketim) -> 300 TL (Bireysel Pay)
-	// Daire 2: 20 -> 70 (50 m³ tüketim) -> 500 TL (Bireysel Pay)
-	// Toplam daire tüketimi: 80 m³
-	// Ortak alan: 100 - 80 = 20 m³ -> 200 TL (Site Yönetimi borcudur, dairelere paylaştırılmaz)
-	// Daire 1 borç: 300 TL
-	// Daire 2 borç: 500 TL
-	// Toplam oluşturulan borç: 300 + 500 = 800 TL (TotalBillAmount - CommonAreaCost)
+	// Bill: 1000 TL, Main meter: 100 -> 200 (100 m³) -> Unit cost = 10 TL/m³
+	// Apt 1: 10 -> 40 (30 m³) -> 300 TL (individual share)
+	// Apt 2: 20 -> 70 (50 m³) -> 500 TL (individual share)
+	// Total apartments consumption: 80 m³
+	// Common area: 100 - 80 = 20 m³ -> 200 TL (site management cost, not billed to apartments)
+	// Apt 1 debt: 300 TL
+	// Apt 2 debt: 500 TL
+	// Total created debt: 300 + 500 = 800 TL (TotalBillAmount - CommonAreaCost)
 	payload := domain.CreateConsumptionPeriodPayload{
 		MeterTypeID:       "mt-water",
 		Period:            "2026-09",
@@ -130,13 +130,13 @@ func TestMeterService_CreateConsumptionPeriod_Rounding(t *testing.T) {
 
 	svc := NewMeterService(meterRepo, aptRepo, debtRepo)
 
-	// Fatura: 1000 TL, Ana Sayaç: 0 -> 300 (300 m³). Birim fiyat = 3.333333 TL/m³
-	// Daire 1: 0 -> 100 (100 m³) -> 333.33 TL -> Yuvarlanmış: 333 TL
-	// Daire 2: 0 -> 100 (100 m³) -> 333.33 TL -> Yuvarlanmış: 333 TL
-	// Daireler borç toplamı: 333 + 333 = 666 TL (Tam sayı)
-	// Ortak alan tüketimi: 300 - 200 = 100 m³
-	// Ortak alan tutarı: 1000 - 666 = 334 TL (Yuvarlama farkı ortak alana yansır)
-	// Daireler toplamı (666) + Ortak alan (334) = Fatura (1000)
+	// Bill: 1000 TL, Main meter: 0 -> 300 (300 m³) -> Unit cost = 3.333333 TL/m³
+	// Apt 1: 0 -> 100 (100 m³) -> 333.33 TL -> Rounded: 333 TL
+	// Apt 2: 0 -> 100 (100 m³) -> 333.33 TL -> Rounded: 333 TL
+	// Total apartment debts: 333 + 333 = 666 TL (integer)
+	// Common area consumption: 300 - 200 = 100 m³
+	// Common area cost: 1000 - 666 = 334 TL (rounding difference absorbed by common area)
+	// Apartments total (666) + Common area (334) = Bill total (1000)
 	payload := domain.CreateConsumptionPeriodPayload{
 		MeterTypeID:       "mt-water",
 		Period:            "2026-09",
@@ -155,7 +155,7 @@ func TestMeterService_CreateConsumptionPeriod_Rounding(t *testing.T) {
 	}
 
 	for _, r := range readings {
-		// Daire borçları tam sayı (virgülsüz) olmalıdır
+		// Apartment debts must be whole integers
 		if r.IndividualAmount != math.Trunc(r.IndividualAmount) {
 			t.Fatalf("reading individual amount should be integer, got %f", r.IndividualAmount)
 		}
@@ -171,12 +171,12 @@ func TestMeterService_CreateConsumptionPeriod_Rounding(t *testing.T) {
 		t.Fatalf("expected reading 2 individual amount 333, got %f", readings[1].IndividualAmount)
 	}
 
-	// Ortak alan tutarı 334 TL olmalı
+	// Common area cost must be 334 TL
 	if period.CommonAreaCost != 334 {
 		t.Fatalf("expected common area cost 334, got %f", period.CommonAreaCost)
 	}
 
-	// Daireler toplamı + Ortak alan == Fatura tutarı
+	// Apartments total + Common area == Bill amount
 	var totalDebtCreated float64
 	for _, d := range createdDebts {
 		totalDebtCreated += d.Amount

@@ -19,6 +19,10 @@ type Config struct {
 	InitialOwnerPhone    string
 	InitialOwnerEmail    string
 	InitialOwnerPassword string
+	OpenRouterAPIKey     string
+	OpenRouterModel      string
+	OpenRouterBaseURL    string
+	OpenRouterPDFEngine  string
 }
 
 func Load() *Config {
@@ -52,6 +56,11 @@ func Load() *Config {
 	initialOwnerEmail := getEnv("INITIAL_OWNER_EMAIL", "admin@siteyonetim.local")
 	initialOwnerPassword := getEnv("INITIAL_OWNER_PASSWORD", "")
 
+	openRouterAPIKey := strings.TrimSpace(getEnv("OPENROUTER_API_KEY", ""))
+	openRouterModel := strings.TrimSpace(getEnv("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free"))
+	openRouterBaseURL := strings.TrimRight(strings.TrimSpace(getEnv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")), "/")
+	openRouterPDFEngine := strings.TrimSpace(getEnv("OPENROUTER_PDF_ENGINE", "cloudflare-ai"))
+
 	return &Config{
 		Port:                 port,
 		DatabaseURL:          dbURL,
@@ -62,6 +71,10 @@ func Load() *Config {
 		InitialOwnerPhone:    initialOwnerPhone,
 		InitialOwnerEmail:    initialOwnerEmail,
 		InitialOwnerPassword: initialOwnerPassword,
+		OpenRouterAPIKey:     openRouterAPIKey,
+		OpenRouterModel:      openRouterModel,
+		OpenRouterBaseURL:    openRouterBaseURL,
+		OpenRouterPDFEngine:  openRouterPDFEngine,
 	}
 }
 

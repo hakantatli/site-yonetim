@@ -159,6 +159,8 @@
 - **Sayaç Türleri:** Sitede tüketilen kaynaklar (Su, Doğal Gaz, Isı Pay Ölçer, Elektrik vb.) birimleriyle (`m³`, `kWh` vb.) site bazında yönetici tarafından tanımlanabilir ve özelleştirilebilir. Varsayılan olarak her site için "Su (m³)" ve "Doğal Gaz (m³)" tanımlıdır.
 - **Fatura ve Ana Sayaç Girişi:**
   - Yönetici, ilgili dönemin (YYYY-MM) faturasını işlerken fatura tutarını, ana sayacın ilk ve son endeksini girer.
+  - Opsiyonel olarak gelen faturanın fotoğrafı (JPEG/PNG/WEBP) veya PDF belgesi (maks. 2 MB) yüklenebilir (`consumption_period_invoices`).
+  - **PDF Otomatik Okuma (OpenRouter):** PDF yüklendiğinde `POST /api/v1/admin/meters/parse-invoice` üzerinden OpenRouter (`nvidia/nemotron-3-ultra-550b-a55b:free` + `file-parser` `cloudflare-ai` eklentisi) çağrılarak sayaç türü, dönem, fatura tarihi/no, toplam tutar ve ana sayaç ilk/son endeks değerleri forma otomatik doldurulur.
   - `Fatura Toplam Tüketimi = Ana Sayaç Son Endeks - Ana Sayaç İlk Endeks`.
   - `Birim Fiyat = Fatura Tutarı / Fatura Toplam Tüketimi`.
 - **Daire Süzme Sayaçları:**

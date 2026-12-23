@@ -265,7 +265,7 @@ export function OwnerDashboard() {
                       <p className="text-xs text-slate-400 italic mb-4">Adres belirtilmemiş</p>
                     )}
 
-                    {/* Daire Limit Progress */}
+                    {/* Apartment Limit Progress */}
                     <div className="space-y-1.5 mb-4">
                       <div className="flex justify-between text-xs">
                         <span className="text-slate-500">Daire Doluluğu</span>

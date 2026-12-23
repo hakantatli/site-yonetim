@@ -16,8 +16,8 @@ const (
 type User struct {
 	ID                 string    `json:"id"`
 	SiteID             *string   `json:"site_id,omitempty"`
-	Phone              string    `json:"phone"`           // Zorunlu alan
-	Email              *string   `json:"email,omitempty"` // Opsiyonel alan
+	Phone              string    `json:"phone"`           // Required field
+	Email              *string   `json:"email,omitempty"` // Optional field
 	FullName           string    `json:"full_name"`
 	Role               UserRole  `json:"role"`
 	IsActive           bool      `json:"is_active"`
@@ -39,9 +39,9 @@ type TokenPair struct {
 }
 
 type LoginRequest struct {
-	Login    string  `json:"login"`              // Telefon veya e-posta
-	Phone    *string `json:"phone,omitempty"`    // Telefon alanı
-	Email    *string `json:"email,omitempty"`    // E-posta alanı
+	Login    string  `json:"login"`              // Phone or email
+	Phone    *string `json:"phone,omitempty"`    // Phone field
+	Email    *string `json:"email,omitempty"`    // Email field
 	Password string  `json:"password"`
 }
 

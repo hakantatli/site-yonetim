@@ -125,7 +125,7 @@ export function AnnouncementModal({
             </div>
           )}
 
-          {/* Duyuru Başlığı */}
+          {/* Announcement Title */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
               Duyuru Başlığı <span className="text-rose-500">*</span>
@@ -140,7 +140,7 @@ export function AnnouncementModal({
             />
           </div>
 
-          {/* Önem Derecesi Seçimi */}
+          {/* Priority Selection */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-2">
               Önem Seviyesi <span className="text-rose-500">*</span>
@@ -217,7 +217,7 @@ export function AnnouncementModal({
             </div>
           </div>
 
-          {/* Duyuru Metni */}
+          {/* Announcement Content */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
               Duyuru İçeriği <span className="text-rose-500">*</span>
@@ -232,7 +232,7 @@ export function AnnouncementModal({
             />
           </div>
 
-          {/* Aksiyon Butonları */}
+          {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"

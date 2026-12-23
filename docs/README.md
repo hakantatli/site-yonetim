@@ -1,26 +1,26 @@
-# Site Yönetim Uygulaması — Dokümantasyon İndeksi
+# BinaPortal (Site Management Application) — Documentation Index
 
-Bu dizin, Site Yönetim Uygulamasının (Bina Portal) mimari, teknik, operasyonel ve iş mantığı dokümantasyonunu içerir. Dokümantasyon yapısı **Diátaxis Framework** ve **ADR (Architecture Decision Records)** standartlarına göre organize edilmiştir.
+This directory contains the architecture, technical reference, operational, and business logic documentation for the Site Management Application (**BinaPortal**). The documentation is organized according to the **Diátaxis Framework** and **ADR (Architecture Decision Records)** standards.
 
 ---
 
-## Dokümantasyon Haritası
+## Documentation Map
 
-### 1. Açıklayıcı ve Mimari Belgeler (Explanation)
-- [architecture.md](architecture.md): Monorepo yapısı, Go backend katmanları, React frontend organizasyonu, JWT auth akışı ve multi-tenant site izolasyonu.
-- [business-logic.md](business-logic.md): Aidat hesaplama kuralları, yönetici aidat muafiyeti (`is_due_exempt`), sayaç okuma ve tüketim dağıtım formülleri, kısmi/fazla ödeme toleransı, kiracı değişimi ve şeffaf kasa devir bakiyesi mantığı.
+### 1. Explanation & Architecture
+- [architecture.md](architecture.md): Monorepo structure, Go backend layers, React frontend organization, JWT authentication flow, and multi-tenant site isolation.
+- [business-logic.md](business-logic.md): Due calculation rules, admin due exemption (`is_due_exempt`), meter reading and consumption distribution formulas, partial/overpayment handling, tenant changes, and transparent treasury opening balance logic.
 
-### 2. Teknik Referanslar (Reference)
-- [database.md](database.md): PostgreSQL 16 şeması, temel tablolar, `debt_summary` ve `monthly_cashflow` görünümleri (views), Goose migrasyonları ve SQLC iş akışı.
-- [api.md](api.md): REST API rotaları (`/auth`, `/owner`, `/admin`, `/resident`), rol bazlı yetkilendirme matrisi, istek/yanıt formatları ve hata kodları.
+### 2. Technical Reference
+- [database.md](database.md): PostgreSQL 16 schema, core tables, `debt_summary` and `monthly_cashflow` views, Goose migrations, and the SQLC workflow.
+- [api.md](api.md): REST API routes (`/auth`, `/owner`, `/admin`, `/resident`), role-based authorization matrix, request/response formats, and error codes.
 
-### 3. Nasıl Yapılır & Operasyon Kılavuzları (How-To)
-- [operations.md](operations.md): Docker Compose canlı ortam mimarisi, Traefik HTTPS, CI/CD self-hosted runner yapısı, sıfır kesintili (zero-downtime) deploy sırası ve felaket kurtarma / yedekleme (backup & restore) runbook'u.
+### 3. How-To & Operations
+- [operations.md](operations.md): Docker Compose production architecture, Traefik HTTPS, CI/CD self-hosted runner setup, zero-downtime deployment order, and disaster recovery / backup & restore runbook.
 
-### 4. Eğitim & Başlangıç (Tutorial)
-- [development.md](development.md): 5 dakikada lokal geliştirme ortamını kurma, PostgreSQL başlatma, demo verilerini tohumlama (seed), hazır giriş hesapları ve test komutları.
+### 4. Tutorial & Getting Started
+- [development.md](development.md): Setting up the local development environment in 5 minutes, starting PostgreSQL, seeding demo data, demo login accounts, and test commands.
 
-### 5. Mimari Karar Kayıtları (Architecture Decision Records)
-- [adr/0001-invoice-storage-in-db.md](adr/0001-invoice-storage-in-db.md): Fatura ve makbuz belgelerinin disk yerine PostgreSQL içinde (`BYTEA`) saklanması kararı.
-- [adr/0002-meter-distribution-rounding.md](adr/0002-meter-distribution-rounding.md): Sayaç tüketim dağıtımında daire borçlarının tam sayıya yuvarlanması ve kuruş denkliğinin ortak alana yansıtılması.
-- [adr/0003-in-place-runner-deployment.md](adr/0003-in-place-runner-deployment.md): Self-hosted runner üzerinde yetki çakışmalarını önleyen in-place git senkronizasyonu kararı.
+### 5. Architecture Decision Records (ADRs)
+- [adr/0001-invoice-storage-in-db.md](adr/0001-invoice-storage-in-db.md): Decision to store invoice and receipt documents in PostgreSQL (`BYTEA`) instead of local disk.
+- [adr/0002-meter-distribution-rounding.md](adr/0002-meter-distribution-rounding.md): Rounding apartment shares in meter consumption distribution to whole integers and absorbing rounding differences into the common area cost.
+- [adr/0003-in-place-runner-deployment.md](adr/0003-in-place-runner-deployment.md): Decision to use in-place git synchronization on the self-hosted runner to prevent permission conflicts.

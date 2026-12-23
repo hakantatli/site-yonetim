@@ -97,7 +97,7 @@ export function MeterDistributionDetailModal({
           </div>
         ) : period ? (
           <div className="flex-1 overflow-y-auto space-y-4 pt-4 pr-1">
-            {/* Fatura ve Ana Sayaç Özet Kartları */}
+            {/* Bill and Main Meter Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-xs">
               <div>
                 <span className="text-[10px] text-slate-500 font-medium block">Hizmet Türü</span>
@@ -136,7 +136,7 @@ export function MeterDistributionDetailModal({
               </div>
             </div>
 
-            {/* Dairelerin Detay Tablosu */}
+            {/* Apartment Readings Detail Table */}
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">

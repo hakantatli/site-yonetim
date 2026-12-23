@@ -59,7 +59,7 @@ func (s *paymentService) RecordPayment(ctx context.Context, siteID string, req d
 		return nil, domain.ErrDebtAlreadyPaid
 	}
 
-	// Fazla ve eksik ödeme kontrolü: tahsilat kalan borçtan fazla veya eksik ise aradaki fark otomatik olarak notlara işlenir
+	// Overpayment and shortfall check: automatically tag notes with the difference against remaining balance
 	finalNotes := req.Notes
 	if req.Amount > debt.Remaining {
 		excess := req.Amount - debt.Remaining
@@ -96,7 +96,7 @@ func (s *paymentService) RecordPayment(ctx context.Context, siteID string, req d
 		return nil, fmt.Errorf("ödeme kaydedilemedi: %w", err)
 	}
 
-	// Borç durumunu güncelle
+	// Update debt status
 	totalPaid, err := s.paymentRepo.GetTotalPaidForDebt(ctx, debt.ID)
 	if err != nil {
 		slog.Error("failed to get total paid for debt", "debt_id", debt.ID, "error", err)
@@ -116,7 +116,7 @@ func (s *paymentService) RecordPayment(ctx context.Context, siteID string, req d
 		slog.Error("failed to update debt status after payment", "debt_id", debt.ID, "status", newStatus, "error", err)
 	}
 
-	// TODO: Bildirim hook noktası — ödeme onayı sakin e-postası/SMS
+	// TODO: Notification hook point for payment confirmation email/SMS to residents
 	// if s.notificationService != nil {
 	//     _ = s.notificationService.SendPaymentReceipt(ctx, debt, created)
 	// }
@@ -146,7 +146,7 @@ func (s *paymentService) DeletePayment(ctx context.Context, id, siteID string) e
 		return fmt.Errorf("ödeme silinemedi: %w", err)
 	}
 
-	// Silme sonrası borç durumunu yeniden hesapla
+	// Recalculate debt status after deletion
 	debt, err := s.debtRepo.GetByID(ctx, payment.DebtID, siteID)
 	if err == nil {
 		totalPaid, err := s.paymentRepo.GetTotalPaidForDebt(ctx, payment.DebtID)

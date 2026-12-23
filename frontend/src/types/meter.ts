@@ -102,6 +102,17 @@ export interface CreateConsumptionPeriodPayload {
   invoice?: File | null;
 }
 
+export interface ParsedBillData {
+  period?: string | null;
+  bill_date?: string | null;
+  bill_no?: string | null;
+  total_bill_amount?: number | null;
+  main_meter_previous?: number | null;
+  main_meter_current?: number | null;
+  meter_type_hint?: string | null;
+  description?: string | null;
+}
+
 export interface ResidentMeterHistoryItem {
   reading_id: string;
   consumption_period_id: string;

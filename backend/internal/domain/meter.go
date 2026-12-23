@@ -71,6 +71,17 @@ type ConsumptionPeriodInvoice struct {
 	CreatedAt           time.Time `json:"created_at"`
 }
 
+type ParsedBillData struct {
+	Period            *string  `json:"period,omitempty"`
+	BillDate          *string  `json:"bill_date,omitempty"`
+	BillNo            *string  `json:"bill_no,omitempty"`
+	TotalBillAmount   *float64 `json:"total_bill_amount,omitempty"`
+	MainMeterPrevious *float64 `json:"main_meter_previous,omitempty"`
+	MainMeterCurrent  *float64 `json:"main_meter_current,omitempty"`
+	MeterTypeHint     *string  `json:"meter_type_hint,omitempty"`
+	Description       *string  `json:"description,omitempty"`
+}
+
 type MeterReading struct {
 	ID                  string    `json:"id"`
 	ConsumptionPeriodID string    `json:"consumption_period_id"`

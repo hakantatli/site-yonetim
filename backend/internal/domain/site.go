@@ -36,8 +36,8 @@ type UpdateLimitRequest struct {
 }
 
 type CreateAdminRequest struct {
-	Phone    string  `json:"phone"`           // Zorunlu alan
-	Email    *string `json:"email,omitempty"` // Opsiyonel alan
+	Phone    string  `json:"phone"`           // Required field
+	Email    *string `json:"email,omitempty"` // Optional field
 	Password string  `json:"password"`
 	FullName string  `json:"full_name"`
 }

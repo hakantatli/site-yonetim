@@ -24,7 +24,7 @@ services:
       - default
 
   # ─────────────────────────────────────────────
-  # pgAdmin 4  (sadece geliştirme ortamında kullan)
+  # pgAdmin 4  (development only)
   # http://localhost:5050
   # ─────────────────────────────────────────────
   pgadmin:
@@ -67,6 +67,10 @@ services:
       INITIAL_OWNER_PHONE: ${INITIAL_OWNER_PHONE:-05000000000}
       INITIAL_OWNER_EMAIL: ${INITIAL_OWNER_EMAIL:-admin@siteyonetim.local}
       INITIAL_OWNER_PASSWORD: ${INITIAL_OWNER_PASSWORD:-AdminPassword123!}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_PDF_ENGINE: ${OPENROUTER_PDF_ENGINE:-cloudflare-ai}
     volumes:
       - ./backend:/app
     depends_on:

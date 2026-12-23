@@ -1,6 +1,6 @@
 -- ================================================================
--- ÇINAR PARK SİTESİ — DEMO VERİ SEED DOSYASI
--- Kullanım: docker exec -i <db-container> psql -U <user> -d <db> < seed_demo.sql
+-- CINAR PARK SITESI — DEMO DATA SEED FILE
+-- Usage: docker exec -i <db-container> psql -U <user> -d <db> < seed_demo.sql
 -- ================================================================
 
 DO $$

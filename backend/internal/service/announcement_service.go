@@ -58,7 +58,7 @@ func (s *announcementService) CreateAnnouncement(
 		return nil, err
 	}
 
-	// TODO: Bildirim hook noktası — yeni duyuru sakinlere e-posta/SMS gönderimi
+	// TODO: Notification hook point for sending new announcement email/SMS alerts to residents
 
 	return announcement, nil
 }

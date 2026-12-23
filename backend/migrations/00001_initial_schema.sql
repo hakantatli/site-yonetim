@@ -21,7 +21,7 @@ CREATE TABLE sites (
 -- ================================================================
 -- 2. USERS
 -- ================================================================
--- site_id: owner için NULL, admin için zorunlu, resident için zorunlu
+-- site_id: NULL for owner, required for admin and resident
 CREATE TABLE users (
     id            UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     site_id       UUID          REFERENCES sites(id) ON DELETE CASCADE,
@@ -89,8 +89,8 @@ CREATE INDEX idx_apartments_tenant    ON apartments (tenant_user_id);
 -- ================================================================
 -- 6. TENANT HISTORY
 -- ================================================================
--- Her kiracı değişiminde kayıt oluşturulur.
--- debt_action: kiracı çıkışında yöneticinin borç kararı
+-- Record created on every tenant change.
+-- debt_action: admin decision on unpaid debt when tenant moves out
 CREATE TABLE tenant_history (
     id              UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     apartment_id    UUID          NOT NULL REFERENCES apartments(id) ON DELETE CASCADE,
@@ -104,9 +104,9 @@ CREATE TABLE tenant_history (
 );
 
 -- ================================================================
--- 7. DUE RATES (Aidat Tarihi)
+-- 7. DUE RATES (Due History)
 -- ================================================================
--- Her değişiklik yeni satır — geçmiş tahakkuklar etkilenmez.
+-- New row on every rate change; past accruals remain unchanged.
 CREATE TABLE due_rates (
     id          UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
     site_id     UUID            NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
@@ -120,7 +120,7 @@ CREATE TABLE due_rates (
 CREATE INDEX idx_due_rates_site_valid ON due_rates (site_id, valid_from DESC);
 
 -- ================================================================
--- 8. DEBTS (Borçlar / Tahakkuklar)
+-- 8. DEBTS
 -- ================================================================
 CREATE TABLE debts (
     id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -139,7 +139,7 @@ CREATE TABLE debts (
     updated_at      TIMESTAMPTZ     NOT NULL DEFAULT NOW()
 );
 
--- Aynı daireye aynı ay için birden fazla aylık aidat tahakkumu engellenir
+-- Prevent duplicate monthly due accrual for the same apartment and month
 CREATE UNIQUE INDEX idx_debts_monthly_unique
     ON debts (apartment_id, due_month)
     WHERE type = 'monthly_due';
@@ -151,9 +151,9 @@ CREATE INDEX idx_debts_status    ON debts (status);
 CREATE INDEX idx_debts_due_month ON debts (due_month);
 
 -- ================================================================
--- 9. PAYMENTS (Ödemeler)
+-- 9. PAYMENTS
 -- ================================================================
--- Kısmi ödeme: bir borç için birden fazla kayıt olabilir.
+-- Partial payments: multiple records may exist for a single debt.
 -- Kalan bakiye = debt.amount - SUM(payments.amount WHERE debt_id = ?)
 CREATE TABLE payments (
     id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -172,7 +172,7 @@ CREATE INDEX idx_payments_site_id ON payments (site_id);
 CREATE INDEX idx_payments_date    ON payments (payment_date);
 
 -- ================================================================
--- 10. EXPENSE CATEGORIES (Masraf Kategorileri)
+-- 10. EXPENSE CATEGORIES
 -- ================================================================
 CREATE TABLE expense_categories (
     id          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -194,7 +194,7 @@ CREATE TABLE expenses (
     amount        NUMERIC(10,2)   NOT NULL CHECK (amount > 0),
     description   TEXT,
     expense_date  DATE            NOT NULL,
-    receipt_note  TEXT,           -- İleride PDF rapor için hook noktası
+    receipt_note  TEXT,           -- Hook point for future PDF reports
     recorded_by   UUID            NOT NULL REFERENCES users(id),
     created_at    TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ     NOT NULL DEFAULT NOW()
@@ -226,7 +226,7 @@ CREATE INDEX idx_announcements_site ON announcements (site_id, published_at DESC
 -- VIEWS
 -- ================================================================
 
--- Kalan borç hesabı
+-- Remaining balance calculation
 CREATE VIEW debt_summary AS
 SELECT
     d.id,
@@ -245,7 +245,7 @@ FROM debts d
 LEFT JOIN payments p ON p.debt_id = d.id
 GROUP BY d.id;
 
--- Şeffaf kasa: aylık gelir/gider özeti
+-- Transparent treasury: monthly income/expense summary
 CREATE VIEW monthly_cashflow AS
 SELECT
     site_id,

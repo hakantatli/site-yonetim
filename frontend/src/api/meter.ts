@@ -7,6 +7,7 @@ import type {
   MeterReading,
   PreviousReadingsResponse,
   CreateConsumptionPeriodPayload,
+  ParsedBillData,
   ResidentMeterHistoryItem,
 } from '../types/meter';
 
@@ -99,6 +100,23 @@ export const meterApi = {
     if (siteId) params.append('siteId', siteId);
     const queryString = params.toString() ? `?${params.toString()}` : '';
     return `/api/v1/admin/meters/periods/${periodId}/invoice${queryString}`;
+  },
+
+  parseMeterInvoice: async (file: File, siteId?: string): Promise<ParsedBillData> => {
+    const formData = new FormData();
+    formData.append('invoice', file);
+    const { data } = await apiClient.post<ParsedBillData>(
+      '/admin/meters/parse-invoice',
+      formData,
+      {
+        params: siteId ? { siteId } : undefined,
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        timeout: 60000,
+      }
+    );
+    return data;
   },
 
   getResidentPeriodInvoiceUrl: (periodId: string, siteId?: string): string => {

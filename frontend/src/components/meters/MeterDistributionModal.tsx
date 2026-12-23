@@ -1,8 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { meterApi } from '../../api/meter';
 import { adminApi } from '../../api/admin';
-import type { CreateConsumptionPeriodPayload, ReadingInput } from '../../types/meter';
+import type { CreateConsumptionPeriodPayload, ParsedBillData, ReadingInput } from '../../types/meter';
 import {
   X,
   Gauge,
@@ -14,6 +14,7 @@ import {
   FileText,
   Image as ImageIcon,
   Trash2,
+  RotateCcw,
 } from 'lucide-react';
 
 interface MeterDistributionModalProps {
@@ -54,7 +55,10 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
   const [description, setDescription] = useState<string>('');
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
   const [invoicePreviewUrl, setInvoicePreviewUrl] = useState<string | null>(null);
+  const [isParsingInvoice, setIsParsingInvoice] = useState<boolean>(false);
+  const [parseMessage, setParseMessage] = useState<{ type: 'success' | 'warning'; text: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const parsedMainMeterPrevRef = useRef<number | null>(null);
 
   // Apartment readings state
   const [aptRows, setAptRows] = useState<AptRowState[]>([]);
@@ -97,8 +101,8 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
   useEffect(() => {
     if (!isOpen || apartments.length === 0) return;
 
-    // Set main meter previous reading if available
-    if (prevData?.main_meter_previous !== undefined) {
+    // Preserve AI-extracted previous reading when switching meter type triggers a prevData refetch.
+    if (prevData?.main_meter_previous !== undefined && parsedMainMeterPrevRef.current === null) {
       setMainMeterPrevious(prevData.main_meter_previous);
     }
 
@@ -203,8 +207,89 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     if (invoicePreviewUrl) {
       URL.revokeObjectURL(invoicePreviewUrl);
     }
+    parsedMainMeterPrevRef.current = null;
     setInvoiceFile(null);
     setInvoicePreviewUrl(null);
+    setParseMessage(null);
+    setIsParsingInvoice(false);
+  };
+
+  const applyParsedBill = (parsed: ParsedBillData) => {
+    const filledFields: string[] = [];
+
+    if (parsed.meter_type_hint && meterTypes.length > 0) {
+      const hint = parsed.meter_type_hint.toLowerCase();
+      const matched = meterTypes.find((t) => {
+        const name = t.name.toLocaleLowerCase('tr-TR');
+        if (hint === 'su') return name.includes('su');
+        if (hint === 'elektrik') return name.includes('elektrik');
+        if (hint === 'dogalgaz') return name.includes('gaz');
+        if (hint === 'isitma') return name.includes('ısı') || name.includes('isi') || name.includes('kalorimetre');
+        return false;
+      });
+      if (matched) {
+        setMeterTypeId(matched.id);
+        filledFields.push('sayaç türü');
+      }
+    }
+
+    if (parsed.period) {
+      setPeriod(parsed.period);
+      filledFields.push('dönem');
+    }
+    if (parsed.bill_date) {
+      setBillDate(parsed.bill_date);
+      filledFields.push('fatura tarihi');
+    }
+    if (parsed.bill_no) {
+      setBillNo(parsed.bill_no);
+      filledFields.push('fatura no');
+    }
+    if (typeof parsed.total_bill_amount === 'number' && parsed.total_bill_amount > 0) {
+      setTotalBillAmount(parsed.total_bill_amount);
+      filledFields.push('tutar');
+    }
+    if (typeof parsed.main_meter_previous === 'number') {
+      parsedMainMeterPrevRef.current = parsed.main_meter_previous;
+      setMainMeterPrevious(parsed.main_meter_previous);
+      filledFields.push('ilk endeks');
+    }
+    if (typeof parsed.main_meter_current === 'number') {
+      setMainMeterCurrent(parsed.main_meter_current);
+      filledFields.push('son endeks');
+    }
+    if (parsed.description) {
+      setDescription(parsed.description);
+      filledFields.push('açıklama');
+    }
+
+    if (filledFields.length > 0) {
+      setParseMessage({
+        type: 'success',
+        text: `PDF faturadan doldurulan alanlar: ${filledFields.join(', ')}. Kaydetmeden önce değerleri kontrol edin.`,
+      });
+    } else {
+      setParseMessage({
+        type: 'warning',
+        text: 'PDF okundu ancak otomatik doldurulacak net alan bulunamadı. Lütfen alanları manuel girin.',
+      });
+    }
+  };
+
+  const runInvoiceParse = async (file: File) => {
+    setIsParsingInvoice(true);
+    setParseMessage(null);
+    try {
+      const parsed = await meterApi.parseMeterInvoice(file, siteId);
+      applyParsedBill(parsed);
+    } catch (err: any) {
+      setParseMessage({
+        type: 'warning',
+        text: err.response?.data?.error || 'Fatura bilgileri otomatik okunamadı. Belge ekte kalır; alanları manuel doldurabilirsiniz.',
+      });
+    } finally {
+      setIsParsingInvoice(false);
+    }
   };
 
   const handleInvoiceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -228,16 +313,23 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     }
 
     setFormError(null);
+    setParseMessage(null);
+    parsedMainMeterPrevRef.current = null;
     if (invoicePreviewUrl) {
       URL.revokeObjectURL(invoicePreviewUrl);
     }
     setInvoiceFile(file);
-    if (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+    const isPdf = file.type === 'application/pdf' || ext === 'pdf';
+    if (!isPdf && (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp'].includes(ext))) {
       setInvoicePreviewUrl(URL.createObjectURL(file));
     } else {
       setInvoicePreviewUrl(null);
     }
     e.target.value = '';
+
+    if (isPdf) {
+      void runInvoiceParse(file);
+    }
   };
 
   const createMutation = useMutation({
@@ -342,7 +434,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
         {/* Scrollable Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto space-y-5 pt-4 pr-1">
-          {/* Bölüm 1: Sayaç & Fatura Üst Bilgileri */}
+          {/* Section 1: Meter & Bill Header Fields */}
           <div className="bg-slate-50/80 p-4 rounded-2xl border border-slate-200/80 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -391,7 +483,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
               </div>
             </div>
 
-            {/* Ana Sayaç Endeksleri & Detaylar */}
+            {/* Main Meter Readings & Details */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200/60">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -460,9 +552,9 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 />
               </div>
 
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Gelen Fatura Fotoğrafı / Belgesi (Opsiyonel — JPEG, PNG, WEBP veya PDF, maks. 2 MB)
+              <div className="sm:col-span-4 space-y-2">
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Gelen Fatura Fotoğrafı / Belgesi (Opsiyonel — PDF yüklenince alanlar otomatik okunur, maks. 2 MB)
                 </label>
                 {invoiceFile ? (
                   <div className="flex items-center justify-between gap-3 bg-white border border-blue-200 rounded-xl px-3 py-2">
@@ -485,19 +577,37 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={clearInvoiceFile}
-                      className="text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
-                      title="Dosyayı Kaldır"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {(invoiceFile.type === 'application/pdf' || invoiceFile.name.toLowerCase().endsWith('.pdf')) && (
+                        <button
+                          type="button"
+                          onClick={() => void runInvoiceParse(invoiceFile)}
+                          disabled={isParsingInvoice}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 transition-colors cursor-pointer"
+                          title="PDF içeriğini tekrar oku"
+                        >
+                          {isParsingInvoice ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          )}
+                          <span>Tekrar Oku</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={clearInvoiceFile}
+                        className="text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Dosyayı Kaldır"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <label className="flex items-center justify-center gap-2 w-full px-3 py-2.5 bg-white border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 rounded-xl text-xs text-slate-600 cursor-pointer transition-colors">
                     <Upload className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span className="font-medium">Fatura fotoğrafı seçin veya çekin (JPG, PNG, WEBP, PDF)</span>
+                    <span className="font-medium">Fatura PDF veya fotoğrafı seçin (PDF otomatik okunur)</span>
                     <ImageIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <input
                       type="file"
@@ -507,10 +617,34 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                     />
                   </label>
                 )}
+
+                {isParsingInvoice && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-medium">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>Fatura PDF okunuyor, tutar ve sayaç endeksleri otomatik dolduruluyor...</span>
+                  </div>
+                )}
+
+                {!isParsingInvoice && parseMessage && (
+                  <div
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] font-medium ${
+                      parseMessage.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {parseMessage.type === 'success' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    ) : (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    )}
+                    <span>{parseMessage.text}</span>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Anlık Hesaplama Özet Rozetleri */}
+            {/* Live Calculation Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-xs">
               <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
                 <span className="text-[10px] text-slate-500 font-medium block">Ana Fatura Tüketimi</span>
@@ -561,7 +695,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
             )}
           </div>
 
-          {/* Bölüm 2: Daireler Sayaç Okuma Tablosu */}
+          {/* Section 2: Apartment Meter Readings Table */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">

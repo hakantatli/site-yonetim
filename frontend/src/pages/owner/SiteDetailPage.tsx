@@ -276,7 +276,7 @@ export function SiteDetailPage() {
             <span className="text-xs text-slate-400 block mt-2">Kat maliki ve kiracı</span>
           </div>
 
-          {/* Daire Limiti Kartı (Owner Düzenleyebilir) */}
+          {/* Apartment Limit Card (Editable by Owner) */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -331,7 +331,7 @@ export function SiteDetailPage() {
           </div>
         </div>
 
-        {/* Site Yöneticileri Tablosu */}
+        {/* Site Admins Table */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>

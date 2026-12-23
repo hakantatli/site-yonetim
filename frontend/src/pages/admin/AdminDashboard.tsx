@@ -1035,7 +1035,7 @@ export function AdminDashboard() {
 
         {/* Tab Navigation (Full-width, flex-wrap, no horizontal scroll) */}
         <div className="bg-slate-200/60 p-1.5 rounded-2xl flex flex-wrap items-center gap-1.5 shadow-2xs">
-          {/* Yerleşim Grubu */}
+          {/* Layout Group */}
           <button
             onClick={() => setActiveTab('apartments')}
             className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
@@ -1076,7 +1076,7 @@ export function AdminDashboard() {
 
           <div className="hidden lg:block w-px h-5 bg-slate-300/80 mx-1 shrink-0" />
 
-          {/* Muhasebe & Kasa Grubu */}
+          {/* Accounting & Treasury Group */}
           <button
             onClick={() => setActiveTab('dues')}
             className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
@@ -1160,7 +1160,7 @@ export function AdminDashboard() {
 
           <div className="hidden lg:block w-px h-5 bg-slate-300/80 mx-1 shrink-0" />
 
-          {/* Site İşlemleri Grubu */}
+          {/* Site Operations Group */}
           <button
             onClick={() => setActiveTab('meters')}
             className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
@@ -1471,7 +1471,7 @@ export function AdminDashboard() {
                   <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
                     {filteredApartments.map((apt) => (
                       <tr key={apt.id} className="hover:bg-slate-50/70 transition-colors">
-                        {/* Daire & Blok */}
+                        {/* Apartment & Block */}
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold text-xs">
@@ -1554,7 +1554,7 @@ export function AdminDashboard() {
                           )}
                         </td>
 
-                        {/* Kiracı */}
+                        {/* Tenant */}
                         <td className="px-5 py-4">
                           {apt.tenant_full_name ? (
                             <div className="flex items-start justify-between gap-2 group">
@@ -1625,7 +1625,7 @@ export function AdminDashboard() {
                           </div>
                         </td>
 
-                        {/* İşlemler */}
+                        {/* Actions */}
                         <td className="px-5 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
                             <button
@@ -1696,7 +1696,7 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {/* Tab 2: Blok Yönetimi */}
+        {/* Tab 2: Block Management */}
         {activeTab === 'blocks' && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
@@ -1759,12 +1759,12 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {/* Tab 3: Aidat Ayarları */}
+        {/* Tab 3: Due Settings */}
         {activeTab === 'dues' && (
           <div className="space-y-6">
-            {/* Aidat Bilgi Kartları */}
+            {/* Due Info Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Aktif Aidat */}
+              {/* Active Due */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-500">Mevcut Aktif Aidat</span>
@@ -1789,7 +1789,7 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {/* Gelecek Aidat Planı */}
+              {/* Upcoming Due Plan */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-500">Planlanan Aidat Değişikliği</span>
@@ -1816,7 +1816,7 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {/* Tahakkuk Bilgilendirme */}
+              {/* Accrual Info */}
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                 <div>
                   <span className="text-xs font-semibold text-slate-700 block mb-1">Otomatik Tahakkuk (Cron)</span>
@@ -1841,7 +1841,7 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Yönetici Aidat Muafiyeti Kartı */}
+            {/* Admin Due Exemption Card */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div className="flex items-start gap-3">
@@ -1933,7 +1933,7 @@ export function AdminDashboard() {
               )}
             </div>
 
-            {/* Aidat Geçmişi Tablosu */}
+            {/* Due History Table */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-slate-100 flex items-center justify-between">
                 <div>
@@ -1986,10 +1986,10 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {/* Tab 4: Borçlar & Tahakkuklar */}
+        {/* Tab 4: Debts & Accruals */}
         {activeTab === 'debts' && (
           <div className="space-y-6">
-            {/* Borç Özet Metrikleri */}
+            {/* Debt Summary Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Tahakkuk</span>
@@ -2026,7 +2026,7 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Filtreleme ve Tablo */}
+            {/* Filters and Table */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-3">
@@ -2042,7 +2042,7 @@ export function AdminDashboard() {
                     <option value="paid">Tamamen Ödendi</option>
                   </select>
 
-                  {/* Tür Filtresi */}
+                  {/* Type Filter */}
                   <select
                     value={debtTypeFilter}
                     onChange={(e) => setDebtTypeFilter(e.target.value)}
@@ -2056,7 +2056,7 @@ export function AdminDashboard() {
                     <option value="other">Diğer</option>
                   </select>
 
-                  {/* Daire Filtresi */}
+                  {/* Apartment Filter */}
                   <select
                     value={debtAptFilter}
                     onChange={(e) => setDebtAptFilter(e.target.value)}
@@ -2261,7 +2261,7 @@ export function AdminDashboard() {
         {/* Tab 5: Tahsilatlar */}
         {activeTab === 'payments' && (
           <div className="space-y-6">
-            {/* Finansal Metrik Kartları */}
+            {/* Financial Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Tahsilat</span>
@@ -2296,11 +2296,11 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Filtreleme ve Tablo */}
+            {/* Filters and Table */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-3">
-                  {/* Ödeme Yöntemi Filtresi */}
+                  {/* Payment Method Filter */}
                   <select
                     value={paymentMethodFilter}
                     onChange={(e) => setPaymentMethodFilter(e.target.value)}
@@ -2311,7 +2311,7 @@ export function AdminDashboard() {
                     <option value="transfer">Banka Havalesi / EFT</option>
                   </select>
 
-                  {/* Daire Filtresi */}
+                  {/* Apartment Filter */}
                   <select
                     value={paymentAptFilter}
                     onChange={(e) => setPaymentAptFilter(e.target.value)}
@@ -2499,7 +2499,7 @@ export function AdminDashboard() {
         {/* Tab 6: Masraflar */}
         {activeTab === 'expenses' && (
           <div className="space-y-6">
-            {/* Finansal Metrik Kartları */}
+            {/* Financial Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-1">
@@ -2556,7 +2556,7 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Filtreleme ve Tablo */}
+            {/* Filters and Table */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-3">
@@ -2717,7 +2717,7 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {/* Tab 7: Şeffaf Kasa */}
+        {/* Tab 7: Transparent Treasury */}
         {activeTab === 'treasury' && (
           <div className="space-y-6">
             {isLoadingTreasury ? (
@@ -2727,7 +2727,7 @@ export function AdminDashboard() {
               </div>
             ) : (
               <>
-                {/* Kasa Durum Metrikleri */}
+                {/* Treasury Status Metrics */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {/* Net Bakiye */}
                   <div className={`p-6 rounded-2xl border shadow-xs ${
@@ -2753,7 +2753,7 @@ export function AdminDashboard() {
                     </div>
                   </div>
 
-                  {/* Açılış / Devir Bakiyesi */}
+                  {/* Opening / Carried-Over Balance */}
                   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Açılış / Devir Bakiyesi</span>
@@ -2800,7 +2800,7 @@ export function AdminDashboard() {
                     </div>
                   </div>
 
-                  {/* Toplam Gider */}
+                  {/* Total Expense */}
                   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Toplam Gider (Masraf)</span>
@@ -2820,9 +2820,9 @@ export function AdminDashboard() {
                   </div>
                 </div>
 
-            {/* İki Kolonlu Bölüm: Kategori Dağılımı ve Aylık Nakit Akışı */}
+            {/* Two-Column Section: Category Breakdown and Monthly Cash Flow */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Kategori Bazlı Gider Dağılımı (1 Kolon) */}
+              {/* Expense Breakdown by Category (1 Column) */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 lg:col-span-1">
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
@@ -2862,7 +2862,7 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {/* Aylık Nakit Akışı Geçmişi Tablosu (2 Kolon) */}
+              {/* Monthly Cash Flow History Table (2 Columns) */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 lg:col-span-2">
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
@@ -2928,11 +2928,11 @@ export function AdminDashboard() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 8: SAYAÇ OKUMA & FATURALANDIRMA */}
+        {/* TAB 8: METER READING & BILLING */}
         {/* ========================================================================= */}
         {activeTab === 'meters' && (
           <div className="space-y-6">
-            {/* Metrik Kartları */}
+            {/* Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Dağıtılan Faturalar</span>
@@ -2973,7 +2973,7 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Fatura Dağıtım Geçmişi Tablosu */}
+            {/* Bill Distribution History Table */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
@@ -3117,7 +3117,7 @@ export function AdminDashboard() {
 
         {activeTab === 'announcements' && (
           <div className="space-y-6">
-            {/* Metrik Kartları */}
+            {/* Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
@@ -3186,7 +3186,7 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Arama & İşlemler Barı */}
+            {/* Search & Actions Bar */}
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="relative w-full sm:w-80">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -3216,7 +3216,7 @@ export function AdminDashboard() {
               </div>
             </div>
 
-            {/* Duyuru Listesi */}
+            {/* Announcements List */}
             {isLoadingAnnouncements ? (
               <div className="text-center py-16 text-slate-400 bg-white rounded-3xl border border-slate-200 p-8">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-indigo-600" />
@@ -3259,7 +3259,7 @@ export function AdminDashboard() {
                         : 'border-slate-200/80 hover:border-slate-300'
                     }`}
                   >
-                    {/* Kart Başlığı */}
+                    {/* Card Header */}
                     <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40">
                       <div className="flex items-center gap-3">
                         {item.priority === 'urgent' ? (
@@ -3305,7 +3305,7 @@ export function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Kart İçeriği */}
+                    {/* Card Body */}
                     <div className="p-5 sm:p-6">
                       <div className="text-xs sm:text-sm text-slate-700 whitespace-pre-wrap leading-relaxed bg-slate-50/60 p-4 sm:p-5 rounded-2xl border border-slate-100/80 font-sans">
                         {item.content}
@@ -3342,7 +3342,7 @@ export function AdminDashboard() {
 
       </main>
 
-      {/* Modal: Yeni Daire Ekle */}
+      {/* Modal: Add New Apartment */}
       {isAptModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 my-8">
@@ -3492,7 +3492,7 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {/* Kiracı toggle */}
+              {/* Tenant toggle */}
               <div className="pt-2 border-t border-slate-100">
                 <label className="flex items-center gap-2 cursor-pointer mb-2">
                   <input
@@ -3567,7 +3567,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Yeni Blok Ekle */}
+      {/* Modal: Add New Block */}
       {isBlockModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
@@ -3608,7 +3608,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Sakin Ata / Düzenle (Malik veya Kiracı) */}
+      {/* Modal: Assign / Edit Resident (Owner or Tenant) */}
       {residentModalMode && activeAptForAction && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
@@ -3744,7 +3744,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Kiracı Çıkar & Borç Yönetimi (Kural 4) */}
+      {/* Modal: Remove Tenant & Debt Handling (Rule 4) */}
       {isRemoveTenantModalOpen && activeAptForAction && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
@@ -3855,7 +3855,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Kiracı Geçmişi */}
+      {/* Modal: Tenant History */}
       {isHistoryModalOpen && activeAptForAction && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100">
@@ -3912,7 +3912,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Yeni Aidat Tutarı Belirle */}
+      {/* Modal: Set New Due Rate */}
       {isSetDueModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
@@ -4037,7 +4037,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Yeni Manuel Borç Girişi (Tek Daire veya Tüm Daireler) */}
+      {/* Modal: Create Manual Debt (Single or All Apartments) */}
       {isManualDebtModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
@@ -4051,7 +4051,7 @@ export function AdminDashboard() {
               </button>
             </div>
 
-            {/* Hedef Seçimi: Tek Daire veya Tüm Daireler */}
+            {/* Target Selection: Single or All Apartments */}
             <div className="flex bg-slate-100 p-1 rounded-xl mb-4 text-xs font-semibold">
               <button
                 type="button"
@@ -4110,7 +4110,7 @@ export function AdminDashboard() {
             >
               {debtTargetMode === 'single' ? (
                 <>
-                  {/* Daire Seçimi */}
+                  {/* Apartment Selection */}
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Daire Seçin *</label>
                     <select
@@ -4139,7 +4139,7 @@ export function AdminDashboard() {
                     </select>
                   </div>
 
-                  {/* Borç Türü */}
+                  {/* Debt Type */}
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Borç Türü *</label>
                     <select
@@ -4164,7 +4164,7 @@ export function AdminDashboard() {
                     </select>
                   </div>
 
-                  {/* Muhatap Bilgisi & Kural İzahı */}
+                  {/* Debtor Info & Rule Explanation */}
                   {manualDebtForm.apartment_id && (
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                       {manualDebtForm.type === 'fixture' || manualDebtForm.type === 'investment' ? (
@@ -4219,7 +4219,7 @@ export function AdminDashboard() {
                 </>
               ) : (
                 <>
-                  {/* Toplu Borç Bilgilendirme */}
+                  {/* Bulk Debt Info */}
                   <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs space-y-1">
                     <div className="flex items-center gap-2 text-blue-900 font-semibold">
                       <Users className="w-4 h-4 text-blue-600" />
@@ -4230,7 +4230,7 @@ export function AdminDashboard() {
                     </p>
                   </div>
 
-                  {/* Borç Türü */}
+                  {/* Debt Type */}
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Borç Türü *</label>
                     <select
@@ -4244,7 +4244,7 @@ export function AdminDashboard() {
                     </select>
                   </div>
 
-                  {/* Toplu Muhatap Kuralı */}
+                  {/* Bulk Debtor Rule */}
                   {manualDebtForm.type === 'fixture' || manualDebtForm.type === 'investment' ? (
                     <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
                       <span className="font-bold block mb-0.5">İş Kuralı (Kural 4): Ev Sahibine Yansıtılır</span>
@@ -4285,7 +4285,7 @@ export function AdminDashboard() {
                 />
               </div>
 
-              {/* Toplu Tutar Özeti */}
+              {/* Bulk Total Summary */}
               {debtTargetMode === 'all' && manualDebtForm.amount > 0 && (
                 <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between">
                   <div>
@@ -4300,7 +4300,7 @@ export function AdminDashboard() {
                 </div>
               )}
 
-              {/* Açıklama */}
+              {/* Description */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Açıklama *</label>
                 <input
@@ -4348,7 +4348,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Tahsilat / Ödeme Girişi */}
+      {/* Modal: Record Payment */}
       {isPaymentModalOpen && selectedDebtForPayment && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 my-8">
@@ -4381,7 +4381,7 @@ export function AdminDashboard() {
               </div>
             )}
 
-            {/* Borç Özet Kartı */}
+            {/* Debt Summary Card */}
             <div className="mb-5 p-4 bg-slate-50 border border-slate-200/80 rounded-xl text-xs space-y-2.5">
               <div className="flex justify-between items-center pb-2 border-b border-slate-200">
                 <span className="text-slate-500 font-medium">Daire & Blok:</span>
@@ -4489,7 +4489,7 @@ export function AdminDashboard() {
               </div>
 
 
-              {/* Ödeme Yöntemi */}
+              {/* Payment Method */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-2">Ödeme Yöntemi *</label>
                 <div className="grid grid-cols-2 gap-3">
@@ -4525,7 +4525,7 @@ export function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Ödeme Tarihi */}
+              {/* Payment Date */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Ödeme Tarihi *</label>
                 <input
@@ -4537,7 +4537,7 @@ export function AdminDashboard() {
                 />
               </div>
 
-              {/* Notlar / Açıklama */}
+              {/* Notes / Description */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Açıklama / Dekont Notu</label>
                 <input
@@ -4584,7 +4584,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Borç Ödeme Geçmişi */}
+      {/* Modal: Debt Payment History */}
       {isDebtPaymentHistoryModalOpen && selectedDebtForHistory && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 my-8">
@@ -4611,7 +4611,7 @@ export function AdminDashboard() {
               </button>
             </div>
 
-            {/* Özet */}
+            {/* Summary */}
             <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
               <div>
                 <span className="text-[10px] text-slate-400 block">Toplam Borç</span>
@@ -4712,7 +4712,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Yeni Masraf Ekle */}
+      {/* Modal: Add New Expense */}
       {isExpenseModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
@@ -4933,7 +4933,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Masraf Kategorileri Yönetimi */}
+      {/* Modal: Expense Categories Management */}
       {isCategoryModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100">
@@ -4961,7 +4961,7 @@ export function AdminDashboard() {
               </div>
             )}
 
-            {/* Yeni Kategori Ekleme Formu */}
+            {/* Add New Category Form */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -5080,7 +5080,7 @@ export function AdminDashboard() {
                             {cat.is_active ? 'Pasife Al' : 'Aktifleştir'}
                           </button>
 
-                          {/* Düzenle Butonu */}
+                          {/* Edit Button */}
                           <button
                             type="button"
                             onClick={() => setEditingCategory(cat)}
@@ -5133,7 +5133,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Modal: Devir / Açılış Bakiyesi Belirle */}
+      {/* Modal: Set Opening / Carried-Over Balance */}
       {isInitialBalanceModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">

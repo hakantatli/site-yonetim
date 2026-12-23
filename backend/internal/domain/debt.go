@@ -73,7 +73,7 @@ type DebtStats struct {
 
 type CreateManualDebtRequest struct {
 	ApartmentID  string   `json:"apartment_id"`
-	DebtorUserID *string  `json:"debtor_user_id,omitempty"` // Opsiyonel: fixture/investment için zorunlu owner, other için seçilebilir
+	DebtorUserID *string  `json:"debtor_user_id,omitempty"` // Optional: forced to owner for fixture/investment, selectable for other
 	Type         DebtType `json:"type"`                     // fixture, investment, other
 	Amount       float64  `json:"amount"`
 	DueMonth     *string  `json:"due_month,omitempty"`      // YYYY-MM-DD
@@ -97,10 +97,10 @@ type AccrueMonthlyDuesResult struct {
 
 type CreateBulkDebtRequest struct {
 	Type         DebtType `json:"type"`                     // fixture, investment, other
-	Amount       float64  `json:"amount"`                   // Daire başı tutar
+	Amount       float64  `json:"amount"`                   // Amount per apartment
 	DueMonth     *string  `json:"due_month,omitempty"`      // YYYY-MM-DD
-	Description  string   `json:"description"`              // Açıklama (örn: Dış cephe boyama)
-	DebtorTarget *string  `json:"debtor_target,omitempty"`  // "owner" (yalnızca malikler) veya "auto" (kiracı, yoksa malik)
+	Description  string   `json:"description"`              // Description (e.g. Exterior painting)
+	DebtorTarget *string  `json:"debtor_target,omitempty"`  // "owner" (owners only) or "auto" (tenant if present, else owner)
 }
 
 type BulkDebtResult struct {

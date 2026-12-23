@@ -78,7 +78,7 @@ func (s *meterService) DeleteMeterType(ctx context.Context, id, siteID string) e
 		return err
 	}
 	if count > 0 {
-		// Kayıtlı dönemleri olan sayaç türü fiziksel silinmez, pasife alınır
+		// Meter types with recorded periods are deactivated instead of hard-deleted
 		_, err = s.meterRepo.UpdateMeterType(ctx, id, siteID, "", "", false)
 		return err
 	}
@@ -140,13 +140,13 @@ func (s *meterService) CreateConsumptionPeriod(
 		}
 	}
 
-	// Sayaç türünü doğrula
+	// Validate meter type
 	meterType, err := s.meterRepo.GetMeterTypeByID(ctx, req.MeterTypeID, siteID)
 	if err != nil {
 		return nil, nil, domain.ErrMeterTypeNotFound
 	}
 
-	// Dairelerin tüketim toplamını hesapla ve doğrula
+	// Calculate and validate total apartment consumption
 	var totalApartmentsConsumption float64
 	for _, rd := range req.Readings {
 		consumption := math.Round((rd.CurrentReading-rd.PreviousReading)*1000) / 1000
@@ -163,7 +163,7 @@ func (s *meterService) CreateConsumptionPeriod(
 
 	commonAreaConsumption := math.Round((totalBilledConsumption-totalApartmentsConsumption)*1000) / 1000
 
-	// Sitedeki daireleri çek (muhatap belirlemek için)
+	// Fetch site apartments to resolve each debtor
 	apts, err := s.apartmentRepo.ListApartments(ctx, siteID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("daire listesi alınamadı: %w", err)
@@ -173,7 +173,7 @@ func (s *meterService) CreateConsumptionPeriod(
 		aptMap[apt.ID] = apt
 	}
 
-	// Dönem tarih formatı YYYY-MM-DD
+	// Period date format: YYYY-MM-DD
 	periodDateStr := req.Period
 	if len(periodDateStr) == 7 { // YYYY-MM
 		periodDateStr = periodDateStr + "-01"
@@ -187,7 +187,7 @@ func (s *meterService) CreateConsumptionPeriod(
 
 	for i, rd := range req.Readings {
 		consumption := math.Round((rd.CurrentReading-rd.PreviousReading)*1000) / 1000
-		// Borçları virgülden sonraki kısımları kaldırarak en yakın tam sayıya yuvarla
+		// Round apartment charges to the nearest whole number
 		indAmount := math.Round(consumption * unitCost)
 		totalApartmentsAmount += indAmount
 
@@ -230,22 +230,22 @@ func (s *meterService) CreateConsumptionPeriod(
 		}
 	}
 
-	// Ortak alan tutarı: Fatura tutarı - Dairelerin yuvarlanmış toplam tutarı
-	// Dairelerin toplamı ve ortak alanın toplamı her zaman fatura tutarına eşit olur (yuvarlama farkı ortak alana yansır).
+	// Common area cost = total bill amount - sum of rounded apartment charges.
+	// This keeps apartment charges plus common area cost strictly equal to the bill total.
 	commonAreaCost := math.Round((req.TotalBillAmount-totalApartmentsAmount)*100) / 100
 	if commonAreaCost < 0 {
 		commonAreaCost = 0
 	}
 
-	// Borçları (debts) oluştur (Ortak alan site yönetimi borcudur, daireye sadece bireysel tüketim tahakkuk eder)
+	// Create utility debts (common area belongs to site management; apartments are billed only for individual usage)
 	for i := range readingsToSave {
 		rd := &readingsToSave[i]
 		if rd.DebtorUserID == nil || *rd.DebtorUserID == "" {
-			continue // Sakin atanmamış boş daireye borç açılmaz
+			continue // Skip unassigned empty apartments
 		}
 
 		if rd.TotalAmount <= 0 {
-			continue // Tüketim 0 ise borç açmaya gerek yok
+			continue // Skip zero-consumption readings
 		}
 
 		debtDesc := fmt.Sprintf("%s %s Tüketim Bedeli (%.2f %s x ₺%.2f)",
@@ -309,7 +309,7 @@ func (s *meterService) DeleteConsumptionPeriod(ctx context.Context, id, siteID s
 		return err
 	}
 
-	// İlgili borçları da temizle
+	// Remove linked utility debts as well
 	for _, debtID := range deletedDebtIDs {
 		_ = s.debtRepo.Delete(ctx, debtID, siteID)
 	}

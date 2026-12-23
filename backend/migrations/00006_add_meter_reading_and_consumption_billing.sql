@@ -1,10 +1,10 @@
 -- +goose Up
 -- +goose StatementBegin
--- 1. debts tablosundaki type kısıtlamasına 'utility' (sayaç/tüketim) türü ekleme
+-- 1. Add 'utility' (meter/consumption) type to debts.type check constraint
 ALTER TABLE debts DROP CONSTRAINT IF EXISTS debts_type_check;
 ALTER TABLE debts ADD CONSTRAINT debts_type_check CHECK (type IN ('monthly_due', 'fixture', 'investment', 'other', 'utility'));
 
--- 2. Sayaç / Hizmet Türleri tablosu (Su, Doğalgaz, Isı Payölçer, Elektrik vb.)
+-- 2. Meter / utility types table (Water, Natural Gas, Heat Allocator, Electricity, etc.)
 CREATE TABLE IF NOT EXISTS meter_types (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     site_id     UUID NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS meter_types (
 
 CREATE INDEX IF NOT EXISTS idx_meter_types_site_id ON meter_types (site_id);
 
--- 3. Faturalandırma ve Dağıtım Oturumları tablosu
+-- 3. Billing and distribution periods table
 CREATE TABLE IF NOT EXISTS consumption_periods (
     id                           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     site_id                      UUID NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS consumption_periods (
 CREATE INDEX IF NOT EXISTS idx_consumption_periods_site_id ON consumption_periods (site_id);
 CREATE INDEX IF NOT EXISTS idx_consumption_periods_period ON consumption_periods (site_id, meter_type_id, period DESC);
 
--- 4. Daire Sayaç Okuma ve Borçlandırma Detayları tablosu
+-- 4. Apartment meter readings and billing details table
 CREATE TABLE IF NOT EXISTS meter_readings (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     consumption_period_id   UUID NOT NULL REFERENCES consumption_periods(id) ON DELETE CASCADE,
@@ -65,7 +65,7 @@ CREATE INDEX IF NOT EXISTS idx_meter_readings_period ON meter_readings (consumpt
 CREATE INDEX IF NOT EXISTS idx_meter_readings_apt ON meter_readings (apartment_id);
 CREATE INDEX IF NOT EXISTS idx_meter_readings_debt ON meter_readings (debt_id);
 
--- 5. Mevcut tüm sitelere varsayılan Su ve Doğal Gaz sayaç türlerini tanımla
+-- 5. Seed default Water and Natural Gas meter types for all existing sites
 INSERT INTO meter_types (site_id, name, unit)
 SELECT s.id, 'Su', 'm³'
 FROM sites s

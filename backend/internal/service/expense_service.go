@@ -101,7 +101,7 @@ func (s *expenseService) DeleteCategory(ctx context.Context, id string, siteID s
 	}
 
 	if count > 0 {
-		// Bağlı masraflar var: veritabanı bütünlüğü için fiziksel silmek yerine pasife al
+		// Linked expenses exist: deactivate instead of deleting to preserve DB integrity
 		_, err := s.expenseRepo.UpdateCategory(ctx, id, siteID, existing.Name, false)
 		if err != nil {
 			return err
