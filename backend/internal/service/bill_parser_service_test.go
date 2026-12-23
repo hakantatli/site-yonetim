@@ -168,7 +168,9 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 	})
 
 	t.Run("surfaces unauthorized API key details on HTTP 401", func(t *testing.T) {
+		attempts := 0
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			attempts++
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error":{"message":"User not found"}}`))
 		}))
@@ -178,6 +180,57 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 		_, err := svc.ParseBill(ctx, "fatura.pdf", samplePDF)
 		if !errors.Is(err, ErrBillParserFailed) || !strings.Contains(err.Error(), "yetkisiz") {
 			t.Fatalf("expected unauthorized error detail, got %v", err)
+		}
+		if attempts != 1 {
+			t.Fatalf("expected immediate stop on HTTP 401 without fallback retries, got %d attempts", attempts)
+		}
+	})
+
+	t.Run("falls back to next model on HTTP 429 or empty content", func(t *testing.T) {
+		var triedModels []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req openRouterChatRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			triedModels = append(triedModels, req.Model)
+
+			if len(triedModels) == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"error":{"message":"rate limit"}}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"period\":\"2026-12\",\"total_bill_amount\":320.5}"}}]}`))
+		}))
+		defer server.Close()
+
+		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test", BaseURL: server.URL})
+		jpegData := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F'}
+		parsed, err := svc.ParseBill(ctx, "fatura.jpg", jpegData)
+		if err != nil {
+			t.Fatalf("unexpected error after fallback: %v", err)
+		}
+		if len(triedModels) != 2 || triedModels[0] != defaultOpenRouterVisionModel || triedModels[1] != "particle-ai/particle-1:free" {
+			t.Fatalf("unexpected fallback sequence: %v", triedModels)
+		}
+		if parsed.TotalBillAmount == nil || *parsed.TotalBillAmount != 320.5 {
+			t.Fatalf("unexpected total_bill_amount: %+v", parsed.TotalBillAmount)
+		}
+	})
+
+	t.Run("extracts JSON from reasoning field when content is empty", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"","reasoning":"Here is the result:\n{\"period\":\"2026-11\",\"total_bill_amount\":999.9}"}}]}`))
+		}))
+		defer server.Close()
+
+		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test", BaseURL: server.URL})
+		parsed, err := svc.ParseBill(ctx, "fatura.pdf", samplePDF)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if parsed.TotalBillAmount == nil || *parsed.TotalBillAmount != 999.9 {
+			t.Fatalf("unexpected total_bill_amount: %+v", parsed.TotalBillAmount)
 		}
 	})
 

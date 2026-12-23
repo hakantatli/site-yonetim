@@ -23,8 +23,21 @@ const (
 	defaultOpenRouterModel       = "nvidia/nemotron-3.5-lightning:free"
 	defaultOpenRouterVisionModel = "google/gemma-4-31b-it:free"
 	defaultOpenRouterPDFEngine   = "cloudflare-ai"
-	billParserHTTPTimeout        = 35 * time.Second
-	billParserMaxTokens          = 1024
+	billParserHTTPTimeout        = 25 * time.Second
+	billParserTotalTimeout       = 42 * time.Second
+	// Generous token ceiling so reasoning models still have room for the final JSON output.
+	billParserMaxTokens = 4096
+)
+
+var (
+	defaultPDFModelFallbacks = []string{
+		"particle-ai/particle-1:free",
+		"z-ai/glm-5.3:free",
+	}
+	defaultVisionModelFallbacks = []string{
+		"particle-ai/particle-1:free",
+		"google/gemma-4-26b-a4b-it:free",
+	}
 )
 
 var (
@@ -196,7 +209,7 @@ func (s *openRouterBillParserService) ParseBill(ctx context.Context, fileName st
 		}
 	}
 
-	body, err := s.callOpenRouter(ctx, cleanName, detectedType, fileData)
+	body, err := s.callOpenRouterWithFallback(ctx, cleanName, detectedType, fileData)
 	if err != nil {
 		return nil, err
 	}
@@ -204,10 +217,72 @@ func (s *openRouterBillParserService) ParseBill(ctx context.Context, fileName st
 	return parseBillResponseJSON(body)
 }
 
-func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileName, mimeType string, fileData []byte) (string, error) {
+func (s *openRouterBillParserService) buildModelChain(mimeType string) []string {
+	var raw []string
+	if mimeType == "application/pdf" {
+		raw = append([]string{s.model}, defaultPDFModelFallbacks...)
+	} else {
+		// Nemotron models configured for PDFs are text-only; route bill photos through vision models.
+		raw = append([]string{s.visionModel}, defaultVisionModelFallbacks...)
+	}
+
+	seen := make(map[string]bool, len(raw))
+	chain := make([]string, 0, len(raw))
+	for _, m := range raw {
+		m = strings.TrimSpace(m)
+		if m != "" && !seen[m] {
+			seen[m] = true
+			chain = append(chain, m)
+		}
+	}
+	return chain
+}
+
+func (s *openRouterBillParserService) callOpenRouterWithFallback(ctx context.Context, fileName, mimeType string, fileData []byte) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, billParserTotalTimeout)
+	defer cancel()
+
+	models := s.buildModelChain(mimeType)
+	var lastErr error
+	allRateLimited := true
+
+	for _, model := range models {
+		if ctx.Err() != nil {
+			if lastErr == nil {
+				lastErr = ErrBillParserTimeout
+			}
+			break
+		}
+
+		content, err := s.callOpenRouterModel(ctx, model, fileName, mimeType, fileData)
+		if err == nil {
+			return content, nil
+		}
+
+		// Do not burn fallback calls when the API key itself is rejected.
+		if strings.Contains(err.Error(), "yetkisiz") {
+			return "", err
+		}
+
+		if !errors.Is(err, ErrBillParserRateLimited) {
+			allRateLimited = false
+		}
+		lastErr = err
+		slog.Warn("openrouter model attempt failed, trying fallback", "model", model, "error", err)
+	}
+
+	if allRateLimited && lastErr != nil {
+		return "", ErrBillParserRateLimited
+	}
+	if lastErr != nil {
+		return "", lastErr
+	}
+	return "", ErrBillParserFailed
+}
+
+func (s *openRouterBillParserService) callOpenRouterModel(ctx context.Context, model, fileName, mimeType string, fileData []byte) (string, error) {
 	dataURI := "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(fileData)
 
-	model := s.model
 	var mediaPart openRouterContentPart
 	var plugins []openRouterPlugin
 	if mimeType == "application/pdf" {
@@ -225,8 +300,6 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 			},
 		}
 	} else {
-		// Nemotron 3 Ultra is text-only; route bill photos to a multimodal vision model.
-		model = s.visionModel
 		mediaPart = openRouterContentPart{
 			Type: "image_url",
 			ImageURL: &openRouterImageURLPart{
@@ -276,7 +349,7 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 
 	resp, err := s.httpClient.Do(httpReq)
 	if err != nil {
-		slog.Warn("openrouter request failed", "error", err)
+		slog.Warn("openrouter request failed", "model", model, "error", err)
 		if errors.Is(err, context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") {
 			return "", ErrBillParserTimeout
 		}
@@ -290,7 +363,7 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 	}
 
 	if resp.StatusCode == http.StatusTooManyRequests {
-		slog.Warn("openrouter rate limited", "status", resp.StatusCode, "body", truncateForLog(respBytes))
+		slog.Warn("openrouter rate limited", "model", model, "status", resp.StatusCode, "body", truncateForLog(respBytes))
 		return "", ErrBillParserRateLimited
 	}
 
@@ -298,7 +371,7 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 	_ = json.Unmarshal(respBytes, &parsedResp)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || parsedResp.Error != nil {
-		slog.Warn("openrouter returned error", "status", resp.StatusCode, "body", truncateForLog(respBytes))
+		slog.Warn("openrouter returned error", "model", model, "status", resp.StatusCode, "body", truncateForLog(respBytes))
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			return "", fmt.Errorf("%w (OpenRouter API anahtarı yetkisiz: HTTP %d)", ErrBillParserFailed, resp.StatusCode)
 		}
@@ -309,15 +382,23 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 	}
 
 	if len(parsedResp.Choices) == 0 {
-		slog.Warn("openrouter returned empty choices", "body", truncateForLog(respBytes))
+		slog.Warn("openrouter returned empty choices", "model", model, "body", truncateForLog(respBytes))
 		return "", fmt.Errorf("%w (OpenRouter boş yanıt döndürdü)", ErrBillParserFailed)
 	}
 
-	content := strings.TrimSpace(parsedResp.Choices[0].Message.Content)
+	choice := parsedResp.Choices[0]
+	content := strings.TrimSpace(choice.Message.Content)
+	if content == "" && strings.TrimSpace(choice.Message.Reasoning) != "" {
+		// Some reasoning models occasionally place the final JSON inside the reasoning field.
+		if extracted := extractJSONObject(choice.Message.Reasoning); extracted != "" {
+			content = extracted
+		}
+	}
 	if content == "" {
 		slog.Warn("openrouter returned empty content",
-			"finish_reason", parsedResp.Choices[0].FinishReason,
-			"has_reasoning", parsedResp.Choices[0].Message.Reasoning != "",
+			"model", model,
+			"finish_reason", choice.FinishReason,
+			"has_reasoning", choice.Message.Reasoning != "",
 			"body", truncateForLog(respBytes),
 		)
 		return "", fmt.Errorf("%w (model boş içerik döndürdü)", ErrBillParserFailed)
