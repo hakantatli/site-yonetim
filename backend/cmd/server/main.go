@@ -181,10 +181,11 @@ func main() {
 	// Handlers
 	loginLimiter := middleware.NewRateLimiter(10, 1*time.Minute)
 	billParserService := service.NewBillParserService(service.BillParserConfig{
-		APIKey:    cfg.OpenRouterAPIKey,
-		Model:     cfg.OpenRouterModel,
-		BaseURL:   cfg.OpenRouterBaseURL,
-		PDFEngine: cfg.OpenRouterPDFEngine,
+		APIKey:      cfg.OpenRouterAPIKey,
+		Model:       cfg.OpenRouterModel,
+		VisionModel: cfg.OpenRouterVisionModel,
+		BaseURL:     cfg.OpenRouterBaseURL,
+		PDFEngine:   cfg.OpenRouterPDFEngine,
 	})
 	authHandler := handler.NewAuthHandler(authService, loginLimiter)
 	ownerHandler := handler.NewOwnerHandler(siteService)

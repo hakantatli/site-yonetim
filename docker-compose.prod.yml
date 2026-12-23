@@ -43,7 +43,8 @@ services:
       INITIAL_OWNER_PASSWORD: ${INITIAL_OWNER_PASSWORD:-}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3.5-lightning:free}
+      OPENROUTER_VISION_MODEL: ${OPENROUTER_VISION_MODEL:-google/gemma-4-31b-it:free}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       OPENROUTER_PDF_ENGINE: ${OPENROUTER_PDF_ENGINE:-cloudflare-ai}
     depends_on:

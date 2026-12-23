@@ -114,6 +114,7 @@ jobs:
           OCI_BACKUP_PAR_URL: ${{ secrets.OCI_BACKUP_PAR_URL }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENROUTER_MODEL: ${{ secrets.OPENROUTER_MODEL }}
+          OPENROUTER_VISION_MODEL: ${{ secrets.OPENROUTER_VISION_MODEL }}
           OPENROUTER_PDF_ENGINE: ${{ secrets.OPENROUTER_PDF_ENGINE }}
         run: |
           echo "Deployment starting on self-hosted runner..."
@@ -161,6 +162,10 @@ jobs:
           if [ -n "$OPENROUTER_MODEL" ]; then
             grep -v "^OPENROUTER_MODEL=" .env > .env.tmp 2>/dev/null && mv .env.tmp .env || true
             echo "OPENROUTER_MODEL=${OPENROUTER_MODEL}" >> .env
+          fi
+          if [ -n "$OPENROUTER_VISION_MODEL" ]; then
+            grep -v "^OPENROUTER_VISION_MODEL=" .env > .env.tmp 2>/dev/null && mv .env.tmp .env || true
+            echo "OPENROUTER_VISION_MODEL=${OPENROUTER_VISION_MODEL}" >> .env
           fi
           if [ -n "$OPENROUTER_PDF_ENGINE" ]; then
             grep -v "^OPENROUTER_PDF_ENGINE=" .env > .env.tmp 2>/dev/null && mv .env.tmp .env || true

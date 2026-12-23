@@ -1474,7 +1474,7 @@ func (h *AdminHandler) ParseMeterInvoice(w http.ResponseWriter, r *http.Request)
 
 	file, fileHeader, err := r.FormFile("invoice")
 	if err != nil || file == nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "lütfen bir fatura PDF dosyası seçin"})
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "lütfen bir fatura PDF veya görsel dosyası seçin"})
 		return
 	}
 	defer file.Close()
@@ -1490,17 +1490,18 @@ func (h *AdminHandler) ParseMeterInvoice(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	parsed, err := h.billParserService.ParseBillPDF(r.Context(), fileHeader.Filename, fileBytes)
+	parsed, err := h.billParserService.ParseBill(r.Context(), fileHeader.Filename, fileBytes)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrBillParserNotConfigured):
 			respondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
-		case errors.Is(err, service.ErrBillParserPDFOnly),
-			errors.Is(err, service.ErrInvoiceFileTooLarge),
+		case errors.Is(err, service.ErrInvoiceFileTooLarge),
 			errors.Is(err, service.ErrInvalidInvoiceFileType):
 			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		case errors.Is(err, service.ErrBillParserRateLimited):
 			respondJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+		case errors.Is(err, service.ErrBillParserTimeout):
+			respondJSON(w, http.StatusGatewayTimeout, map[string]string{"error": err.Error()})
 		default:
 			respondJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		}

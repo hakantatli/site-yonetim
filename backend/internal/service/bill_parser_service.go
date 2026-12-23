@@ -19,16 +19,18 @@ import (
 )
 
 const (
-	defaultOpenRouterBaseURL   = "https://openrouter.ai/api/v1"
-	defaultOpenRouterModel     = "nvidia/nemotron-3-ultra-550b-a55b:free"
-	defaultOpenRouterPDFEngine = "cloudflare-ai"
-	billParserHTTPTimeout      = 50 * time.Second
+	defaultOpenRouterBaseURL     = "https://openrouter.ai/api/v1"
+	defaultOpenRouterModel       = "nvidia/nemotron-3.5-lightning:free"
+	defaultOpenRouterVisionModel = "google/gemma-4-31b-it:free"
+	defaultOpenRouterPDFEngine   = "cloudflare-ai"
+	billParserHTTPTimeout        = 35 * time.Second
+	billParserMaxTokens          = 1024
 )
 
 var (
 	ErrBillParserNotConfigured = errors.New("otomatik fatura okuma için OpenRouter API anahtarı tanımlı değil")
-	ErrBillParserPDFOnly       = errors.New("otomatik indeks okuma yalnızca PDF faturalarda desteklenir; görsel dosyalar ek olarak kaydedilmeye devam eder")
 	ErrBillParserRateLimited   = errors.New("yapay zeka servisi şu an yoğun, lütfen birkaç saniye sonra tekrar deneyin")
+	ErrBillParserTimeout       = errors.New("yapay zeka servisi zaman aşımına uğradı, lütfen tekrar deneyin veya alanları manuel girin")
 	ErrBillParserFailed        = errors.New("fatura bilgileri otomatik okunamadı, lütfen alanları manuel doldurun")
 
 	periodRegex = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
@@ -55,29 +57,35 @@ Kurallar:
 - İlk/son endeks yerine tüketim farkı yazma; yalnızca gerçek sayaç okuma değerlerini döndür.`
 
 type BillParserService interface {
-	ParseBillPDF(ctx context.Context, fileName string, pdfData []byte) (*domain.ParsedBillData, error)
+	ParseBill(ctx context.Context, fileName string, fileData []byte) (*domain.ParsedBillData, error)
 }
 
 type BillParserConfig struct {
-	APIKey     string
-	Model      string
-	BaseURL    string
-	PDFEngine  string
-	HTTPClient *http.Client
+	APIKey      string
+	Model       string
+	VisionModel string
+	BaseURL     string
+	PDFEngine   string
+	HTTPClient  *http.Client
 }
 
 type openRouterBillParserService struct {
-	apiKey     string
-	model      string
-	baseURL    string
-	pdfEngine  string
-	httpClient *http.Client
+	apiKey      string
+	model       string
+	visionModel string
+	baseURL     string
+	pdfEngine   string
+	httpClient  *http.Client
 }
 
 func NewBillParserService(cfg BillParserConfig) BillParserService {
 	model := strings.TrimSpace(cfg.Model)
 	if model == "" {
 		model = defaultOpenRouterModel
+	}
+	visionModel := strings.TrimSpace(cfg.VisionModel)
+	if visionModel == "" {
+		visionModel = defaultOpenRouterVisionModel
 	}
 	baseURL := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	if baseURL == "" {
@@ -93,19 +101,26 @@ func NewBillParserService(cfg BillParserConfig) BillParserService {
 		client = &http.Client{Timeout: billParserHTTPTimeout}
 	}
 	return &openRouterBillParserService{
-		apiKey:     strings.TrimSpace(cfg.APIKey),
-		model:      model,
-		baseURL:    baseURL,
-		pdfEngine:  pdfEngine,
-		httpClient: client,
+		apiKey:      strings.TrimSpace(cfg.APIKey),
+		model:       model,
+		visionModel: visionModel,
+		baseURL:     baseURL,
+		pdfEngine:   pdfEngine,
+		httpClient:  client,
 	}
 }
 
 type openRouterChatRequest struct {
-	Model       string              `json:"model"`
-	Temperature float64             `json:"temperature"`
-	Messages    []openRouterMessage `json:"messages"`
-	Plugins     []openRouterPlugin  `json:"plugins,omitempty"`
+	Model       string               `json:"model"`
+	Temperature float64              `json:"temperature"`
+	MaxTokens   int                  `json:"max_tokens,omitempty"`
+	Reasoning   *openRouterReasoning `json:"reasoning,omitempty"`
+	Messages    []openRouterMessage  `json:"messages"`
+	Plugins     []openRouterPlugin   `json:"plugins,omitempty"`
+}
+
+type openRouterReasoning struct {
+	Effort string `json:"effort,omitempty"`
 }
 
 type openRouterMessage struct {
@@ -114,9 +129,14 @@ type openRouterMessage struct {
 }
 
 type openRouterContentPart struct {
-	Type string              `json:"type"`
-	Text string              `json:"text,omitempty"`
-	File *openRouterFilePart `json:"file,omitempty"`
+	Type     string                  `json:"type"`
+	Text     string                  `json:"text,omitempty"`
+	File     *openRouterFilePart     `json:"file,omitempty"`
+	ImageURL *openRouterImageURLPart `json:"image_url,omitempty"`
+}
+
+type openRouterImageURLPart struct {
+	URL string `json:"url"`
 }
 
 type openRouterFilePart struct {
@@ -136,8 +156,10 @@ type openRouterPDFConfig struct {
 type openRouterChatResponse struct {
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
+			Content   string `json:"content"`
+			Reasoning string `json:"reasoning,omitempty"`
 		} `json:"message"`
+		FinishReason string `json:"finish_reason,omitempty"`
 	} `json:"choices"`
 	Error *struct {
 		Message string `json:"message"`
@@ -145,7 +167,7 @@ type openRouterChatResponse struct {
 	} `json:"error,omitempty"`
 }
 
-func (s *openRouterBillParserService) ParseBillPDF(ctx context.Context, fileName string, pdfData []byte) (*domain.ParsedBillData, error) {
+func (s *openRouterBillParserService) ParseBill(ctx context.Context, fileName string, fileData []byte) (*domain.ParsedBillData, error) {
 	if s.apiKey == "" {
 		return nil, ErrBillParserNotConfigured
 	}
@@ -156,19 +178,25 @@ func (s *openRouterBillParserService) ParseBillPDF(ctx context.Context, fileName
 		namePtr = &cleanName
 	}
 
-	detectedType, err := validateInvoiceFile(namePtr, pdfData)
+	detectedType, err := validateInvoiceFile(namePtr, fileData)
 	if err != nil {
 		return nil, err
 	}
-	if detectedType != "application/pdf" {
-		return nil, ErrBillParserPDFOnly
-	}
 
 	if cleanName == "" {
-		cleanName = "fatura.pdf"
+		switch detectedType {
+		case "application/pdf":
+			cleanName = "fatura.pdf"
+		case "image/png":
+			cleanName = "fatura.png"
+		case "image/webp":
+			cleanName = "fatura.webp"
+		default:
+			cleanName = "fatura.jpg"
+		}
 	}
 
-	body, err := s.callOpenRouter(ctx, cleanName, pdfData)
+	body, err := s.callOpenRouter(ctx, cleanName, detectedType, fileData)
 	if err != nil {
 		return nil, err
 	}
@@ -176,12 +204,43 @@ func (s *openRouterBillParserService) ParseBillPDF(ctx context.Context, fileName
 	return parseBillResponseJSON(body)
 }
 
-func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileName string, pdfData []byte) (string, error) {
-	dataURI := "data:application/pdf;base64," + base64.StdEncoding.EncodeToString(pdfData)
+func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileName, mimeType string, fileData []byte) (string, error) {
+	dataURI := "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(fileData)
+
+	model := s.model
+	var mediaPart openRouterContentPart
+	var plugins []openRouterPlugin
+	if mimeType == "application/pdf" {
+		mediaPart = openRouterContentPart{
+			Type: "file",
+			File: &openRouterFilePart{
+				Filename: fileName,
+				FileData: dataURI,
+			},
+		}
+		plugins = []openRouterPlugin{
+			{
+				ID:  "file-parser",
+				PDF: &openRouterPDFConfig{Engine: s.pdfEngine},
+			},
+		}
+	} else {
+		// Nemotron 3 Ultra is text-only; route bill photos to a multimodal vision model.
+		model = s.visionModel
+		mediaPart = openRouterContentPart{
+			Type: "image_url",
+			ImageURL: &openRouterImageURLPart{
+				URL: dataURI,
+			},
+		}
+	}
 
 	reqPayload := openRouterChatRequest{
-		Model:       s.model,
+		Model:       model,
 		Temperature: 0,
+		MaxTokens:   billParserMaxTokens,
+		// Keep reasoning low so reasoning models respond well inside the reverse proxy timeout.
+		Reasoning: &openRouterReasoning{Effort: "low"},
 		Messages: []openRouterMessage{
 			{
 				Role:    "system",
@@ -192,24 +251,13 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 				Content: []openRouterContentPart{
 					{
 						Type: "text",
-						Text: "Bu fatura PDF belgesinden dönem, fatura tarihi, fatura no, toplam tutar, ana sayaç ilk/son endeks ve hizmet türü bilgilerini JSON olarak çıkar.",
+						Text: "Bu fatura belgesinden dönem, fatura tarihi, fatura no, toplam tutar, ana sayaç ilk/son endeks ve hizmet türü bilgilerini JSON olarak çıkar.",
 					},
-					{
-						Type: "file",
-						File: &openRouterFilePart{
-							Filename: fileName,
-							FileData: dataURI,
-						},
-					},
+					mediaPart,
 				},
 			},
 		},
-		Plugins: []openRouterPlugin{
-			{
-				ID:  "file-parser",
-				PDF: &openRouterPDFConfig{Engine: s.pdfEngine},
-			},
-		},
+		Plugins: plugins,
 	}
 
 	jsonBytes, err := json.Marshal(reqPayload)
@@ -229,6 +277,9 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 	resp, err := s.httpClient.Do(httpReq)
 	if err != nil {
 		slog.Warn("openrouter request failed", "error", err)
+		if errors.Is(err, context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") {
+			return "", ErrBillParserTimeout
+		}
 		return "", ErrBillParserFailed
 	}
 	defer resp.Body.Close()
@@ -248,15 +299,31 @@ func (s *openRouterBillParserService) callOpenRouter(ctx context.Context, fileNa
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || parsedResp.Error != nil {
 		slog.Warn("openrouter returned error", "status", resp.StatusCode, "body", truncateForLog(respBytes))
-		return "", ErrBillParserFailed
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return "", fmt.Errorf("%w (OpenRouter API anahtarı yetkisiz: HTTP %d)", ErrBillParserFailed, resp.StatusCode)
+		}
+		if parsedResp.Error != nil && strings.TrimSpace(parsedResp.Error.Message) != "" {
+			return "", fmt.Errorf("%w (OpenRouter HTTP %d: %s)", ErrBillParserFailed, resp.StatusCode, strings.TrimSpace(parsedResp.Error.Message))
+		}
+		return "", fmt.Errorf("%w (OpenRouter HTTP %d)", ErrBillParserFailed, resp.StatusCode)
 	}
 
-	if len(parsedResp.Choices) == 0 || strings.TrimSpace(parsedResp.Choices[0].Message.Content) == "" {
+	if len(parsedResp.Choices) == 0 {
 		slog.Warn("openrouter returned empty choices", "body", truncateForLog(respBytes))
-		return "", ErrBillParserFailed
+		return "", fmt.Errorf("%w (OpenRouter boş yanıt döndürdü)", ErrBillParserFailed)
 	}
 
-	return parsedResp.Choices[0].Message.Content, nil
+	content := strings.TrimSpace(parsedResp.Choices[0].Message.Content)
+	if content == "" {
+		slog.Warn("openrouter returned empty content",
+			"finish_reason", parsedResp.Choices[0].FinishReason,
+			"has_reasoning", parsedResp.Choices[0].Message.Reasoning != "",
+			"body", truncateForLog(respBytes),
+		)
+		return "", fmt.Errorf("%w (model boş içerik döndürdü)", ErrBillParserFailed)
+	}
+
+	return content, nil
 }
 
 // parseBillResponseJSON extracts and validates JSON from LLM output, tolerating markdown fences and numeric strings.

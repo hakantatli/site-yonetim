@@ -16,25 +16,65 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 
 	t.Run("returns ErrBillParserNotConfigured when API key is missing", func(t *testing.T) {
 		svc := NewBillParserService(BillParserConfig{})
-		_, err := svc.ParseBillPDF(ctx, "fatura.pdf", samplePDF)
+		_, err := svc.ParseBill(ctx, "fatura.pdf", samplePDF)
 		if !errors.Is(err, ErrBillParserNotConfigured) {
 			t.Fatalf("expected ErrBillParserNotConfigured, got %v", err)
 		}
 	})
 
-	t.Run("rejects non-PDF image with ErrBillParserPDFOnly", func(t *testing.T) {
+	t.Run("rejects unsupported file type with ErrInvalidInvoiceFileType", func(t *testing.T) {
 		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test"})
+		_, err := svc.ParseBill(ctx, "fatura.txt", []byte("plain text"))
+		if !errors.Is(err, ErrInvalidInvoiceFileType) {
+			t.Fatalf("expected ErrInvalidInvoiceFileType, got %v", err)
+		}
+	})
+
+	t.Run("routes JPEG image to vision model using image_url without file-parser plugin", func(t *testing.T) {
+		var capturedReq openRouterChatRequest
+		var capturedRaw string
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := json.NewDecoder(r.Body).Decode(&capturedReq); err != nil {
+				t.Fatalf("failed to decode request: %v", err)
+			}
+			b, _ := json.Marshal(capturedReq)
+			capturedRaw = string(b)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"period\":\"2026-12\",\"total_bill_amount\":1250.75,\"main_meter_previous\":500,\"main_meter_current\":540,\"meter_type_hint\":\"elektrik\"}"}}]}`))
+		}))
+		defer server.Close()
+
+		svc := NewBillParserService(BillParserConfig{
+			APIKey:  "sk-or-test",
+			BaseURL: server.URL,
+		})
 		jpegData := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F'}
-		_, err := svc.ParseBillPDF(ctx, "fatura.jpg", jpegData)
-		if !errors.Is(err, ErrBillParserPDFOnly) {
-			t.Fatalf("expected ErrBillParserPDFOnly, got %v", err)
+		parsed, err := svc.ParseBill(ctx, "fatura.jpg", jpegData)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if capturedReq.Model != defaultOpenRouterVisionModel {
+			t.Fatalf("expected vision model %s, got %s", defaultOpenRouterVisionModel, capturedReq.Model)
+		}
+		if len(capturedReq.Plugins) != 0 {
+			t.Fatalf("expected no plugins for image request, got %+v", capturedReq.Plugins)
+		}
+		if !strings.Contains(capturedRaw, "data:image/jpeg;base64,") || !strings.Contains(capturedRaw, `"image_url"`) {
+			t.Fatalf("expected image_url jpeg data URI, got %s", capturedRaw)
+		}
+		if parsed.TotalBillAmount == nil || *parsed.TotalBillAmount != 1250.75 {
+			t.Fatalf("unexpected total_bill_amount: %+v", parsed.TotalBillAmount)
+		}
+		if parsed.MeterTypeHint == nil || *parsed.MeterTypeHint != "elektrik" {
+			t.Fatalf("unexpected meter_type_hint: %+v", parsed.MeterTypeHint)
 		}
 	})
 
 	t.Run("rejects oversized PDF with ErrInvoiceFileTooLarge", func(t *testing.T) {
 		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test"})
 		largePDF := append([]byte("%PDF-1.4"), make([]byte, MaxInvoiceFileSize)...)
-		_, err := svc.ParseBillPDF(ctx, "big.pdf", largePDF)
+		_, err := svc.ParseBill(ctx, "big.pdf", largePDF)
 		if !errors.Is(err, ErrInvoiceFileTooLarge) {
 			t.Fatalf("expected ErrInvoiceFileTooLarge, got %v", err)
 		}
@@ -71,7 +111,7 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 			PDFEngine: "cloudflare-ai",
 		})
 
-		parsed, err := svc.ParseBillPDF(ctx, "iski.pdf", samplePDF)
+		parsed, err := svc.ParseBill(ctx, "iski.pdf", samplePDF)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -80,6 +120,12 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 		}
 		if capturedReq.Model != defaultOpenRouterModel {
 			t.Fatalf("expected default model %s, got %s", defaultOpenRouterModel, capturedReq.Model)
+		}
+		if capturedReq.MaxTokens != billParserMaxTokens {
+			t.Fatalf("expected max_tokens %d, got %d", billParserMaxTokens, capturedReq.MaxTokens)
+		}
+		if capturedReq.Reasoning == nil || capturedReq.Reasoning.Effort != "low" {
+			t.Fatalf("expected low reasoning effort, got %+v", capturedReq.Reasoning)
 		}
 		if len(capturedReq.Plugins) != 1 || capturedReq.Plugins[0].ID != "file-parser" || capturedReq.Plugins[0].PDF == nil || capturedReq.Plugins[0].PDF.Engine != "cloudflare-ai" {
 			t.Fatalf("expected file-parser cloudflare-ai plugin, got %+v", capturedReq.Plugins)
@@ -115,9 +161,23 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 		defer server.Close()
 
 		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test", BaseURL: server.URL})
-		_, err := svc.ParseBillPDF(ctx, "fatura.pdf", samplePDF)
+		_, err := svc.ParseBill(ctx, "fatura.pdf", samplePDF)
 		if !errors.Is(err, ErrBillParserRateLimited) {
 			t.Fatalf("expected ErrBillParserRateLimited, got %v", err)
+		}
+	})
+
+	t.Run("surfaces unauthorized API key details on HTTP 401", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"message":"User not found"}}`))
+		}))
+		defer server.Close()
+
+		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-bad", BaseURL: server.URL})
+		_, err := svc.ParseBill(ctx, "fatura.pdf", samplePDF)
+		if !errors.Is(err, ErrBillParserFailed) || !strings.Contains(err.Error(), "yetkisiz") {
+			t.Fatalf("expected unauthorized error detail, got %v", err)
 		}
 	})
 
@@ -152,7 +212,7 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 		defer server.Close()
 
 		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test", BaseURL: server.URL})
-		_, err := svc.ParseBillPDF(ctx, "fatura.pdf", samplePDF)
+		_, err := svc.ParseBill(ctx, "fatura.pdf", samplePDF)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

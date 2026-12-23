@@ -160,7 +160,7 @@
 - **Fatura ve Ana Sayaç Girişi:**
   - Yönetici, ilgili dönemin (YYYY-MM) faturasını işlerken fatura tutarını, ana sayacın ilk ve son endeksini girer.
   - Opsiyonel olarak gelen faturanın fotoğrafı (JPEG/PNG/WEBP) veya PDF belgesi (maks. 2 MB) yüklenebilir (`consumption_period_invoices`).
-  - **PDF Otomatik Okuma (OpenRouter):** PDF yüklendiğinde `POST /api/v1/admin/meters/parse-invoice` üzerinden OpenRouter (`nvidia/nemotron-3-ultra-550b-a55b:free` + `file-parser` `cloudflare-ai` eklentisi) çağrılarak sayaç türü, dönem, fatura tarihi/no, toplam tutar ve ana sayaç ilk/son endeks değerleri forma otomatik doldurulur.
+  - **Fatura Otomatik Okuma (OpenRouter):** PDF veya fotoğraf (JPEG/PNG/WEBP) yüklendiğinde `POST /api/v1/admin/meters/parse-invoice` üzerinden OpenRouter çağrılarak (PDF için `nvidia/nemotron-3.5-lightning:free` + `file-parser` `cloudflare-ai`, görsel için `google/gemma-4-31b-it:free` vision modeli) sayaç türü, dönem, fatura tarihi/no, toplam tutar ve ana sayaç ilk/son endeks değerleri forma otomatik doldurulur.
   - `Fatura Toplam Tüketimi = Ana Sayaç Son Endeks - Ana Sayaç İlk Endeks`.
   - `Birim Fiyat = Fatura Tutarı / Fatura Toplam Tüketimi`.
 - **Daire Süzme Sayaçları:**

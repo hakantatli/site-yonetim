@@ -266,12 +266,12 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     if (filledFields.length > 0) {
       setParseMessage({
         type: 'success',
-        text: `PDF faturadan doldurulan alanlar: ${filledFields.join(', ')}. Kaydetmeden önce değerleri kontrol edin.`,
+        text: `Faturadan doldurulan alanlar: ${filledFields.join(', ')}. Kaydetmeden önce değerleri kontrol edin.`,
       });
     } else {
       setParseMessage({
         type: 'warning',
-        text: 'PDF okundu ancak otomatik doldurulacak net alan bulunamadı. Lütfen alanları manuel girin.',
+        text: 'Fatura okundu ancak otomatik doldurulacak net alan bulunamadı. Lütfen alanları manuel girin.',
       });
     }
   };
@@ -327,9 +327,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     }
     e.target.value = '';
 
-    if (isPdf) {
-      void runInvoiceParse(file);
-    }
+    void runInvoiceParse(file);
   };
 
   const createMutation = useMutation({
@@ -554,7 +552,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div className="sm:col-span-4 space-y-2">
                 <label className="block text-[11px] font-semibold text-slate-600">
-                  Gelen Fatura Fotoğrafı / Belgesi (Opsiyonel — PDF yüklenince alanlar otomatik okunur, maks. 2 MB)
+                  Gelen Fatura Fotoğrafı / Belgesi (Opsiyonel — PDF/JPEG/PNG/WEBP yüklenince alanlar otomatik okunur, maks. 2 MB)
                 </label>
                 {invoiceFile ? (
                   <div className="flex items-center justify-between gap-3 bg-white border border-blue-200 rounded-xl px-3 py-2">
@@ -578,22 +576,20 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      {(invoiceFile.type === 'application/pdf' || invoiceFile.name.toLowerCase().endsWith('.pdf')) && (
-                        <button
-                          type="button"
-                          onClick={() => void runInvoiceParse(invoiceFile)}
-                          disabled={isParsingInvoice}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 transition-colors cursor-pointer"
-                          title="PDF içeriğini tekrar oku"
-                        >
-                          {isParsingInvoice ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          )}
-                          <span>Tekrar Oku</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => void runInvoiceParse(invoiceFile)}
+                        disabled={isParsingInvoice}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 transition-colors cursor-pointer"
+                        title="Fatura içeriğini tekrar oku"
+                      >
+                        {isParsingInvoice ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
+                        <span>Tekrar Oku</span>
+                      </button>
                       <button
                         type="button"
                         onClick={clearInvoiceFile}
@@ -607,7 +603,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 ) : (
                   <label className="flex items-center justify-center gap-2 w-full px-3 py-2.5 bg-white border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 rounded-xl text-xs text-slate-600 cursor-pointer transition-colors">
                     <Upload className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span className="font-medium">Fatura PDF veya fotoğrafı seçin (PDF otomatik okunur)</span>
+                    <span className="font-medium">Fatura PDF veya fotoğrafı seçin (alanlar otomatik okunur)</span>
                     <ImageIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <input
                       type="file"
@@ -621,7 +617,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 {isParsingInvoice && (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-medium">
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>Fatura PDF okunuyor, tutar ve sayaç endeksleri otomatik dolduruluyor...</span>
+                    <span>Fatura okunuyor, tutar ve sayaç endeksleri otomatik dolduruluyor...</span>
                   </div>
                 )}
 
