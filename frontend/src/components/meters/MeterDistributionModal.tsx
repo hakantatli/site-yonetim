@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { meterApi } from '../../api/meter';
 import { adminApi } from '../../api/admin';
 import type { CreateConsumptionPeriodPayload, ParsedBillData, ReadingInput } from '../../types/meter';
+import { useI18n } from '../../i18n';
 import {
   X,
   Gauge,
@@ -36,6 +37,7 @@ interface AptRowState {
 
 export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistributionModalProps) {
   const queryClient = useQueryClient();
+  const { t, locale, fmt } = useI18n();
 
   // Period state (default current month)
   const [period, setPeriod] = useState<string>(() => {
@@ -127,11 +129,11 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
         const prevInfo = prevMap.get(apt.id);
         const lastReading = prevInfo?.lastReading ?? 0;
         const previousDebt = prevInfo?.previousDebt ?? 0;
-        let debtor = 'Tanımsız';
+        let debtor = t.meters.modal.undefinedDebtor;
         if (apt.tenant_full_name) {
-          debtor = `${apt.tenant_full_name} (Kiracı)`;
+          debtor = fmt(t.meters.modal.tenantTag, { name: apt.tenant_full_name });
         } else if (apt.owner_full_name) {
-          debtor = `${apt.owner_full_name} (Ev Sahibi)`;
+          debtor = fmt(t.meters.modal.ownerTag, { name: apt.owner_full_name });
         }
 
         return {
@@ -147,7 +149,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
       });
 
     setAptRows(initialRows);
-  }, [isOpen, apartments, prevData]);
+  }, [isOpen, apartments, prevData, t, fmt]);
 
   // Calculations
   const totalBilledConsumption = useMemo(() => {
@@ -229,49 +231,49 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
       });
       if (matched) {
         setMeterTypeId(matched.id);
-        filledFields.push('sayaç türü');
+        filledFields.push(t.meters.modal.fieldMeterType);
       }
     }
 
     if (parsed.period) {
       setPeriod(parsed.period);
-      filledFields.push('dönem');
+      filledFields.push(t.meters.modal.fieldPeriod);
     }
     if (parsed.bill_date) {
       setBillDate(parsed.bill_date);
-      filledFields.push('fatura tarihi');
+      filledFields.push(t.meters.modal.fieldBillDate);
     }
     if (parsed.bill_no) {
       setBillNo(parsed.bill_no);
-      filledFields.push('fatura no');
+      filledFields.push(t.meters.modal.fieldBillNo);
     }
     if (typeof parsed.total_bill_amount === 'number' && parsed.total_bill_amount > 0) {
       setTotalBillAmount(parsed.total_bill_amount);
-      filledFields.push('tutar');
+      filledFields.push(t.meters.modal.fieldAmount);
     }
     if (typeof parsed.main_meter_previous === 'number') {
       parsedMainMeterPrevRef.current = parsed.main_meter_previous;
       setMainMeterPrevious(parsed.main_meter_previous);
-      filledFields.push('ilk endeks');
+      filledFields.push(t.meters.modal.fieldPrevReading);
     }
     if (typeof parsed.main_meter_current === 'number') {
       setMainMeterCurrent(parsed.main_meter_current);
-      filledFields.push('son endeks');
+      filledFields.push(t.meters.modal.fieldCurrReading);
     }
     if (parsed.description) {
       setDescription(parsed.description);
-      filledFields.push('açıklama');
+      filledFields.push(t.meters.modal.fieldDescription);
     }
 
     if (filledFields.length > 0) {
       setParseMessage({
         type: 'success',
-        text: `Faturadan doldurulan alanlar: ${filledFields.join(', ')}. Kaydetmeden önce değerleri kontrol edin.`,
+        text: fmt(t.meters.modal.parseSuccess, { fields: filledFields.join(', ') }),
       });
     } else {
       setParseMessage({
         type: 'warning',
-        text: 'Fatura okundu ancak otomatik doldurulacak net alan bulunamadı. Lütfen alanları manuel girin.',
+        text: t.meters.modal.parseNoFields,
       });
     }
   };
@@ -285,7 +287,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     } catch (err: any) {
       setParseMessage({
         type: 'warning',
-        text: err.response?.data?.error || 'Fatura bilgileri otomatik okunamadı. Belge ekte kalır; alanları manuel doldurabilirsiniz.',
+        text: err.response?.data?.error || t.meters.modal.parseFailed,
       });
     } finally {
       setIsParsingInvoice(false);
@@ -298,7 +300,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
     const maxBytes = 2 * 1024 * 1024;
     if (file.size > maxBytes) {
-      setFormError('Fatura fotoğrafı / belgesi en fazla 2 MB olabilir');
+      setFormError(t.meters.modal.fileTooLarge);
       e.target.value = '';
       return;
     }
@@ -307,7 +309,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     const allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
     if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-      setFormError('Yalnızca JPEG, PNG, WEBP veya PDF formatında fatura yükleyebilirsiniz');
+      setFormError(t.meters.modal.invalidFileType);
       e.target.value = '';
       return;
     }
@@ -341,7 +343,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
       onClose();
     },
     onError: (err: any) => {
-      setFormError(err.response?.data?.error || 'Fatura dağıtılırken hata oluştu');
+      setFormError(err.response?.data?.error || t.meters.modal.submitError);
     },
   });
 
@@ -350,19 +352,19 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     setFormError(null);
 
     if (!meterTypeId) {
-      setFormError('Lütfen bir sayaç türü seçiniz');
+      setFormError(t.meters.modal.validationMeterType);
       return;
     }
     if (totalBillAmount <= 0) {
-      setFormError('Lütfen geçerli bir fatura tutarı giriniz');
+      setFormError(t.meters.modal.validationAmount);
       return;
     }
     if (totalBilledConsumption <= 0) {
-      setFormError('Ana sayaç son endeksi ilk endeksten büyük olmalıdır');
+      setFormError(t.meters.modal.validationConsumption);
       return;
     }
     if (isExceeding) {
-      setFormError('Dairelerin toplam tüketimi ana sayaç fatura tüketiminden fazla olamaz');
+      setFormError(t.meters.modal.validationExceeding);
       return;
     }
 
@@ -389,9 +391,12 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
     const individualTotal = totalApartmentsAmount;
     if (
       window.confirm(
-        `₺${totalBillAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} tutarındaki faturanın ` +
-          `₺${individualTotal.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })} tutarındaki yuvarlanmış bireysel tüketim payı ` +
-          `${aptRows.length} daireye dağıtılacaktır. (Yuvarlama farkı dahil ortak alan payı: ₺${commonAreaCost.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} site yönetimine aittir).\n\nOnaylıyor musunuz?`
+        fmt(t.meters.modal.confirmDistribution, {
+          bill: totalBillAmount.toLocaleString(locale, { minimumFractionDigits: 2 }),
+          individual: individualTotal.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+          count: aptRows.length,
+          common: commonAreaCost.toLocaleString(locale, { minimumFractionDigits: 2 }),
+        })
       )
     ) {
       createMutation.mutate(payload);
@@ -411,10 +416,10 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                Sayaç Okuma ve Tüketime Dayalı Fatura Dağıtımı
+                {t.meters.modal.title}
               </h3>
               <p className="text-[11px] text-slate-500">
-                Ana sayaç, süzme sayaçlar ve ortak alan tüketim paylaştırma sihirbazı
+                {t.meters.modal.subtitle}
               </p>
             </div>
           </div>
@@ -437,16 +442,16 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Sayaç / Hizmet Türü *
+                  {t.meters.modal.meterTypeLabel}
                 </label>
                 <select
                   value={meterTypeId}
                   onChange={(e) => setMeterTypeId(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
                 >
-                  {meterTypes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.unit})
+                  {meterTypes.map((mt) => (
+                    <option key={mt.id} value={mt.id}>
+                      {mt.name} ({mt.unit})
                     </option>
                   ))}
                 </select>
@@ -454,7 +459,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Fatura Dönemi (Ay) *
+                  {t.meters.modal.periodLabel}
                 </label>
                 <input
                   type="month"
@@ -467,13 +472,13 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Kurum Fatura Tutarı (₺) *
+                  {t.meters.modal.billAmountLabel}
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   required
-                  placeholder="Örn: 4850.50"
+                  placeholder={t.meters.modal.billAmountPlaceholder}
                   value={totalBillAmount || ''}
                   onChange={(e) => setTotalBillAmount(parseFloat(e.target.value) || 0)}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
@@ -485,7 +490,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200/60">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Ana Sayaç İlk Endeks ({unit}) *
+                  {fmt(t.meters.modal.mainPrevLabel, { unit })}
                 </label>
                 <input
                   type="number"
@@ -499,13 +504,13 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Ana Sayaç Son Endeks ({unit}) *
+                  {fmt(t.meters.modal.mainCurrLabel, { unit })}
                 </label>
                 <input
                   type="number"
                   step="0.001"
                   required
-                  placeholder="Faturadaki son endeks"
+                  placeholder={t.meters.modal.mainCurrPlaceholder}
                   value={mainMeterCurrent || ''}
                   onChange={(e) => setMainMeterCurrent(parseFloat(e.target.value) || 0)}
                   className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold text-blue-700"
@@ -514,11 +519,11 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Fatura / Abone No (Opsiyonel)
+                  {t.meters.modal.billNoLabel}
                 </label>
                 <input
                   type="text"
-                  placeholder="Örn: FTR-2026-99"
+                  placeholder={t.meters.modal.billNoPlaceholder}
                   value={billNo}
                   onChange={(e) => setBillNo(e.target.value)}
                   className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
@@ -527,7 +532,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Fatura Tarihi (Opsiyonel)
+                  {t.meters.modal.billDateLabel}
                 </label>
                 <input
                   type="date"
@@ -539,11 +544,11 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div className="sm:col-span-4">
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Açıklama / Fatura Notu (Opsiyonel)
+                  {t.meters.modal.descLabel}
                 </label>
                 <input
                   type="text"
-                  placeholder="Örn: Eylül ayı su faturası ve ortak alan dağıtımı"
+                  placeholder={t.meters.modal.descPlaceholder}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
@@ -552,7 +557,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
 
               <div className="sm:col-span-4 space-y-2">
                 <label className="block text-[11px] font-semibold text-slate-600">
-                  Gelen Fatura Fotoğrafı / Belgesi (Opsiyonel — PDF/JPEG/PNG/WEBP yüklenince alanlar otomatik okunur, maks. 2 MB)
+                  {t.meters.modal.invoiceLabel}
                 </label>
                 {invoiceFile ? (
                   <div className="flex items-center justify-between gap-3 bg-white border border-blue-200 rounded-xl px-3 py-2">
@@ -560,7 +565,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                       {invoicePreviewUrl ? (
                         <img
                           src={invoicePreviewUrl}
-                          alt="Fatura önizleme"
+                          alt={t.meters.modal.invoicePreviewAlt}
                           className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
                         />
                       ) : (
@@ -581,20 +586,20 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                         onClick={() => void runInvoiceParse(invoiceFile)}
                         disabled={isParsingInvoice}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 transition-colors cursor-pointer"
-                        title="Fatura içeriğini tekrar oku"
+                        title={t.meters.modal.reparseTitle}
                       >
                         {isParsingInvoice ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <RotateCcw className="w-3.5 h-3.5" />
                         )}
-                        <span>Tekrar Oku</span>
+                        <span>{t.meters.modal.reparseBtn}</span>
                       </button>
                       <button
                         type="button"
                         onClick={clearInvoiceFile}
                         className="text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
-                        title="Dosyayı Kaldır"
+                        title={t.meters.modal.removeFileTitle}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -603,7 +608,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 ) : (
                   <label className="flex items-center justify-center gap-2 w-full px-3 py-2.5 bg-white border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 rounded-xl text-xs text-slate-600 cursor-pointer transition-colors">
                     <Upload className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span className="font-medium">Fatura PDF veya fotoğrafı seçin (alanlar otomatik okunur)</span>
+                    <span className="font-medium">{t.meters.modal.uploadPrompt}</span>
                     <ImageIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <input
                       type="file"
@@ -617,7 +622,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 {isParsingInvoice && (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-medium">
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>Fatura okunuyor, tutar ve sayaç endeksleri otomatik dolduruluyor...</span>
+                    <span>{t.meters.modal.parsingStatus}</span>
                   </div>
                 )}
 
@@ -643,23 +648,23 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
             {/* Live Calculation Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-xs">
               <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
-                <span className="text-[10px] text-slate-500 font-medium block">Ana Fatura Tüketimi</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.modal.summaryBilled}</span>
                 <span className="text-sm font-bold text-slate-900 font-mono">
-                  {totalBilledConsumption.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {unit}
+                  {totalBilledConsumption.toLocaleString(locale, { minimumFractionDigits: 2 })} {unit}
                 </span>
               </div>
 
               <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
-                <span className="text-[10px] text-slate-500 font-medium block">Birim Fiyat</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.modal.summaryUnitCost}</span>
                 <span className="text-sm font-bold text-indigo-600 font-mono">
-                  ₺{unitCost.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} / {unit}
+                  ₺{unitCost.toLocaleString(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} / {unit}
                 </span>
               </div>
 
               <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
-                <span className="text-[10px] text-slate-500 font-medium block">Dairelerin Tüketimi</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.modal.summaryApartments}</span>
                 <span className="text-sm font-bold text-emerald-600 font-mono">
-                  {totalApartmentsConsumption.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {unit}
+                  {totalApartmentsConsumption.toLocaleString(locale, { minimumFractionDigits: 2 })} {unit}
                 </span>
               </div>
 
@@ -670,12 +675,14 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                     : 'bg-white border-slate-200/80 text-slate-900'
                 }`}
               >
-                <span className="text-[10px] text-slate-500 font-medium block">Ortak Alan (Site Yönetimi)</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.modal.summaryCommon}</span>
                 <span className="text-sm font-bold font-mono">
-                  {commonAreaConsumption.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {unit}
+                  {commonAreaConsumption.toLocaleString(locale, { minimumFractionDigits: 2 })} {unit}
                 </span>
                 <span className="text-[10px] text-amber-600 font-medium block">
-                  (Site Gideri: ₺{commonAreaCost.toLocaleString('tr-TR', { minimumFractionDigits: 2 })})
+                  {fmt(t.meters.modal.summaryCommonCost, {
+                    amount: commonAreaCost.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                  })}
                 </span>
               </div>
             </div>
@@ -684,8 +691,12 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
               <div className="bg-rose-50 border border-rose-200 text-rose-700 p-2.5 rounded-xl text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
                 <span>
-                  <strong>Dikkat:</strong> Dairelerin toplam süzme sayaç tüketimi ({totalApartmentsConsumption} {unit}),
-                  ana sayaç faturasındaki tüketimden ({totalBilledConsumption} {unit}) fazladır! Lütfen endeks girişlerini kontrol ediniz.
+                  <strong>{t.meters.modal.exceedingPrefix}</strong>{' '}
+                  {fmt(t.meters.modal.exceedingBody, {
+                    apartments: totalApartmentsConsumption,
+                    billed: totalBilledConsumption,
+                    unit,
+                  })}
                 </span>
               </div>
             )}
@@ -696,10 +707,10 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
             <div className="flex items-center justify-between mb-2">
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <Building className="w-4 h-4 text-slate-500" />
-                <span>Daire Sayaç Okumaları ({aptRows.length} Daire)</span>
+                <span>{fmt(t.meters.modal.readingsTitle, { count: aptRows.length })}</span>
               </h4>
               <span className="text-[11px] text-slate-500">
-                Önceki ay son endeksleri otomatik doldurulmuştur.
+                {t.meters.modal.readingsHint}
               </span>
             </div>
 
@@ -708,14 +719,14 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
                     <tr>
-                      <th className="py-2.5 px-3">Daire No</th>
-                      <th className="py-2.5 px-3">Sakin / Muhatap</th>
-                      <th className="py-2.5 px-3 w-28">İlk Endeks ({unit})</th>
-                      <th className="py-2.5 px-3 w-32">Son Endeks ({unit})</th>
-                      <th className="py-2.5 px-3 text-right">Tüketim</th>
-                      <th className="py-2.5 px-3 text-right">Ücret</th>
-                      <th className="py-2.5 px-3 text-right">Önceki Borç</th>
-                      <th className="py-2.5 px-3 text-right">Toplam Borç</th>
+                      <th className="py-2.5 px-3">{t.meters.modal.thDoor}</th>
+                      <th className="py-2.5 px-3">{t.meters.modal.thResident}</th>
+                      <th className="py-2.5 px-3 w-28">{fmt(t.meters.modal.thPrev, { unit })}</th>
+                      <th className="py-2.5 px-3 w-32">{fmt(t.meters.modal.thCurr, { unit })}</th>
+                      <th className="py-2.5 px-3 text-right">{t.meters.modal.thConsumption}</th>
+                      <th className="py-2.5 px-3 text-right">{t.meters.modal.thCharge}</th>
+                      <th className="py-2.5 px-3 text-right">{t.meters.modal.thPrevDebt}</th>
+                      <th className="py-2.5 px-3 text-right">{t.meters.modal.thTotalDebt}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
@@ -728,7 +739,8 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                       return (
                         <tr key={row.apartmentId} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-2 px-3 font-bold text-slate-900">
-                            {row.blockName ? `${row.blockName} ` : ''}No: {row.doorNumber}
+                            {row.blockName ? `${row.blockName} ` : ''}
+                            {fmt(t.meters.detail.doorPrefix, { door: row.doorNumber })}
                           </td>
                           <td className="py-2 px-3 text-slate-600 truncate max-w-[150px]">
                             {row.debtorName}
@@ -748,7 +760,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                             <input
                               type="number"
                               step="0.001"
-                              placeholder="Güncel endeks"
+                              placeholder={t.meters.modal.currPlaceholder}
                               value={row.currentReading}
                               onChange={(e) =>
                                 handleCurrentReadingChange(idx, parseFloat(e.target.value) || 0)
@@ -761,16 +773,16 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                             />
                           </td>
                           <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800">
-                            {consumption.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {unit}
+                            {consumption.toLocaleString(locale, { minimumFractionDigits: 2 })} {unit}
                           </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-slate-800">
-                            ₺{individualAmount.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                            ₺{individualAmount.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                           </td>
                           <td className="py-2 px-3 text-right font-mono text-amber-700">
-                            {previousDebt > 0 ? `₺${previousDebt.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}` : '-'}
+                            {previousDebt > 0 ? `₺${previousDebt.toLocaleString(locale, { minimumFractionDigits: 2 })}` : '-'}
                           </td>
                           <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
-                            ₺{totalDebt.toLocaleString('tr-TR', { minimumFractionDigits: totalDebt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
+                            ₺{totalDebt.toLocaleString(locale, { minimumFractionDigits: totalDebt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                           </td>
                         </tr>
                       );
@@ -784,14 +796,18 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
           {/* Modal Footer Controls */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 shrink-0">
             <div className="text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">Fatura Dengesi:</span>{' '}
+              <span className="font-semibold text-slate-800">{t.meters.modal.balanceLabel}</span>{' '}
               {totalBillAmount > 0 && !isExceeding && totalBilledConsumption > 0 ? (
                 <span className="text-emerald-700 font-semibold inline-flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Daire Payları (₺{totalApartmentsAmount.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}) + Ortak Alan (₺{commonAreaCost.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}) = ₺{totalBillAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  {fmt(t.meters.modal.balanceFormula, {
+                    apartments: totalApartmentsAmount.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+                    common: commonAreaCost.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                    total: totalBillAmount.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                  })}
                 </span>
               ) : (
-                <span className="text-slate-400 italic">Gerekli endeks ve fatura tutarını giriniz</span>
+                <span className="text-slate-400 italic">{t.meters.modal.balancePending}</span>
               )}
             </div>
 
@@ -801,7 +817,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 onClick={onClose}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                Vazgeç
+                {t.meters.modal.cancelBtn}
               </button>
               <button
                 type="submit"
@@ -809,7 +825,7 @@ export function MeterDistributionModal({ isOpen, onClose, siteId }: MeterDistrib
                 className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs transition-colors"
               >
                 {createMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Faturayı Dağıt ve Borçları Oluştur</span>
+                <span>{t.meters.modal.submitBtn}</span>
               </button>
             </div>
           </div>

@@ -3,6 +3,7 @@ import { useAuthStore } from '../../store/auth';
 import { authApi } from '../../api/auth';
 import { toast } from '../../store/toast';
 import { isDemoUser } from '../../utils/demo';
+import { useI18n } from '../../i18n';
 import {
   X,
   KeyRound,
@@ -26,6 +27,7 @@ export function ChangePasswordModal({
   isFirstLogin = false,
 }: ChangePasswordModalProps) {
   const { user, setAuth, updateUser } = useAuthStore();
+  const { t } = useI18n();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -58,17 +60,17 @@ export function ChangePasswordModal({
     setErrorMessage(null);
 
     if (!isFirstLogin && !currentPassword.trim()) {
-      setErrorMessage('Lütfen mevcut şifrenizi giriniz.');
+      setErrorMessage(t.changePassword.missingCurrent);
       return;
     }
 
     if (newPassword.trim().length < 6) {
-      setErrorMessage('Yeni şifre en az 6 karakter olmalıdır.');
+      setErrorMessage(t.changePassword.tooShort);
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setErrorMessage('Girdiğiniz yeni şifreler birbiriyle uyuşmuyor.');
+      setErrorMessage(t.changePassword.mismatch);
       return;
     }
 
@@ -79,7 +81,7 @@ export function ChangePasswordModal({
         new_password: newPassword.trim(),
       });
       setAuth(response);
-      toast.success('Şifreniz başarıyla güncellendi.');
+      toast.success(t.changePassword.success);
       onClose();
     } catch (err: unknown) {
       if (
@@ -90,7 +92,7 @@ export function ChangePasswordModal({
       ) {
         setErrorMessage((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setErrorMessage('Şifre güncellenirken bir hata oluştu.');
+        setErrorMessage(t.changePassword.failed);
       }
     } finally {
       setIsLoading(false);
@@ -103,10 +105,10 @@ export function ChangePasswordModal({
     try {
       await authApi.dismissPasswordChange();
       updateUser({ must_change_password: false });
-      toast.info('Mevcut şifrenizle devam ediyorsunuz. Dilediğiniz zaman üst menüdeki "Şifre Değiştir" bağlantısından güncelleyebilirsiniz.');
+      toast.info(t.changePassword.dismissedToast);
       onClose();
     } catch {
-      toast.error('İşlem gerçekleştirilemedi.');
+      toast.error(t.changePassword.dismissError);
     } finally {
       setIsDismissing(false);
     }
@@ -127,12 +129,12 @@ export function ChangePasswordModal({
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-base">
-                {isFirstLogin ? 'Yeni Şifre Belirleyin' : 'Şifre Değiştir'}
+                {isFirstLogin ? t.changePassword.firstLoginTitle : t.changePassword.defaultTitle}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 {isFirstLogin
-                  ? 'Yöneticiniz tarafından atanan geçici şifreyi dilerseniz güncelleyin.'
-                  : 'Hesap güvenliğiniz için şifrenizi güncelleyin.'}
+                  ? t.changePassword.firstLoginSubtitle
+                  : t.changePassword.defaultSubtitle}
               </p>
             </div>
           </div>
@@ -151,7 +153,7 @@ export function ChangePasswordModal({
         <div className="p-6 space-y-4">
           {isFirstLogin && (
             <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-900 leading-relaxed">
-              Yöneticiniz tarafından belirlenen şifre ile sisteme giriş yaptınız. Dilerseniz hemen yeni ve güvenli bir şifre belirleyebilir, dilerseniz mevcut şifrenizle devam edebilirsiniz.
+              {t.changePassword.firstLoginNote}
             </div>
           )}
 
@@ -166,7 +168,7 @@ export function ChangePasswordModal({
             {!isFirstLogin && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Mevcut Şifre
+                  {t.changePassword.currentLabel}
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -176,7 +178,7 @@ export function ChangePasswordModal({
                     type={showCurrent ? 'text' : 'password'}
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Mevcut şifrenizi giriniz"
+                    placeholder={t.changePassword.currentPlaceholder}
                     className="w-full pl-10 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all text-slate-800 placeholder-slate-400"
                     disabled={isLoading || isDismissing}
                   />
@@ -193,7 +195,7 @@ export function ChangePasswordModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Yeni Şifre
+                {t.changePassword.newLabel}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -203,7 +205,7 @@ export function ChangePasswordModal({
                   type={showNew ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="En az 6 karakter"
+                  placeholder={t.changePassword.newPlaceholder}
                   className="w-full pl-10 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all text-slate-800 placeholder-slate-400"
                   disabled={isLoading || isDismissing}
                 />
@@ -219,7 +221,7 @@ export function ChangePasswordModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Yeni Şifre Tekrar
+                {t.changePassword.confirmLabel}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -229,7 +231,7 @@ export function ChangePasswordModal({
                   type={showConfirm ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Yeni şifrenizi tekrar giriniz"
+                  placeholder={t.changePassword.confirmPlaceholder}
                   className="w-full pl-10 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all text-slate-800 placeholder-slate-400"
                   disabled={isLoading || isDismissing}
                 />
@@ -252,7 +254,7 @@ export function ChangePasswordModal({
                 {isLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <span>{isFirstLogin ? 'Şifreyi Değiştir' : 'Şifreyi Güncelle'}</span>
+                  <span>{isFirstLogin ? t.changePassword.firstLoginSubmit : t.changePassword.submit}</span>
                 )}
               </button>
 
@@ -266,7 +268,7 @@ export function ChangePasswordModal({
                   {isDismissing ? (
                     <Loader2 className="w-4 h-4 animate-spin mx-auto" />
                   ) : (
-                    <span>Şimdi Değil</span>
+                    <span>{t.changePassword.notNow}</span>
                   )}
                 </button>
               ) : (
@@ -276,7 +278,7 @@ export function ChangePasswordModal({
                   disabled={isLoading || isDismissing}
                   className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
               )}
             </div>

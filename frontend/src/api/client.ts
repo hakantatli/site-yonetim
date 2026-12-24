@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { toast } from '../store/toast';
+import { getTranslations } from '../i18n';
 
 const getBaseUrl = (): string => {
   const envUrl = import.meta.env.VITE_API_URL;
@@ -109,14 +110,16 @@ apiClient.interceptors.response.use(
 
     // Handle rate limit (429)
     if (error.response?.status === 429) {
+      const common = getTranslations().common;
       toast.error(
-        error.response?.data?.error || 'Çok fazla istek yapıldı. Lütfen biraz bekleyin.',
-        'İstek Limiti Aşıldı'
+        error.response?.data?.error || common.rateLimitMessage,
+        common.rateLimitTitle
       );
     } else if (error.response?.status >= 500) {
+      const common = getTranslations().common;
       toast.error(
-        error.response?.data?.error || 'Sunucu tarafında beklenmeyen bir hata oluştu.',
-        'Sunucu Hatası'
+        error.response?.data?.error || common.serverErrorMessage,
+        common.serverErrorTitle
       );
     }
 

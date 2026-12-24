@@ -3,6 +3,8 @@ import { useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
 import { authApi, type RegisterAdminPayload } from '../api/auth';
 import { maskPhoneInput, cleanPhone } from '../utils/phone';
+import { useI18n } from '../i18n';
+import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
 import {
   Building2,
   User,
@@ -18,6 +20,7 @@ import {
 export function RegisterPage() {
   const navigate = useNavigate();
   const { isAuthenticated, user, setAuth } = useAuthStore();
+  const { t } = useI18n();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -48,12 +51,12 @@ export function RegisterPage() {
     const trimmedSiteName = siteName.trim();
 
     if (!trimmedFullName || !cleanedPhone || !password || !trimmedSiteName) {
-      setError('Lütfen zorunlu alanları eksiksiz doldurunuz.');
+      setError(t.register.missingFields);
       return;
     }
 
     if (password.length < 6) {
-      setError('Şifre en az 6 karakter olmalıdır.');
+      setError(t.register.passwordTooShort);
       return;
     }
 
@@ -85,7 +88,7 @@ export function RegisterPage() {
       ) {
         setError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setError('Kayıt işlemi başarısız oldu. Lütfen bilgilerinizi kontrol edip tekrar deneyiniz.');
+        setError(t.register.failed);
       }
     } finally {
       setIsLoading(false);
@@ -93,7 +96,10 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-slate-100 to-slate-200 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-linear-to-b from-slate-100 to-slate-200 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <LanguageSwitcher />
+      </div>
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
           <div className="w-14 h-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/20">
@@ -101,10 +107,10 @@ export function RegisterPage() {
           </div>
         </div>
         <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900">
-          Site Yöneticisi Kaydı
+          {t.register.title}
         </h2>
         <p className="mt-1 text-center text-sm text-slate-500">
-          Sitenizi dakikalar içinde ekleyin ve hemen yönetmeye başlayın
+          {t.register.subtitle}
         </p>
       </div>
 
@@ -114,8 +120,8 @@ export function RegisterPage() {
           <div className="mb-6 bg-blue-50/70 border border-blue-200/80 rounded-xl p-4 text-xs text-blue-950 flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 shrink-0 text-blue-600 mt-0.5" />
             <div className="leading-relaxed">
-              <span className="font-semibold text-blue-900 block mb-0.5">Ücretsiz Başlangıç</span>
-              Her sitede 10 daireye kadar kullanım tamamen ücretsizdir. Kayıt olduktan sonra yönetim panelinizden istediğiniz kadar yeni site ekleyebilirsiniz.
+              <span className="font-semibold text-blue-900 block mb-0.5">{t.register.freeBannerTitle}</span>
+              {t.register.freeBannerBody}
             </div>
           </div>
 
@@ -129,7 +135,7 @@ export function RegisterPage() {
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Ad Soyad <span className="text-rose-500">*</span>
+                {t.register.fullNameLabel}
               </label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -140,7 +146,7 @@ export function RegisterPage() {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Örn: Ahmet Yılmaz"
+                  placeholder={t.register.fullNamePlaceholder}
                   className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -149,7 +155,7 @@ export function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Telefon Numarası <span className="text-rose-500">*</span>
+                  {t.register.phoneLabel}
                 </label>
                 <div className="relative rounded-xl shadow-xs">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -160,7 +166,7 @@ export function RegisterPage() {
                     required
                     value={phone}
                     onChange={handlePhoneChange}
-                    placeholder="0(5XX) XXX XX XX"
+                    placeholder={t.register.phonePlaceholder}
                     className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -168,7 +174,7 @@ export function RegisterPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                  E-posta Adresi <span className="text-slate-400 font-normal text-[11px]">(Opsiyonel)</span>
+                  {t.register.emailLabel}
                 </label>
                 <div className="relative rounded-xl shadow-xs">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -178,7 +184,7 @@ export function RegisterPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="ornek@alanadi.com"
+                    placeholder={t.register.emailPlaceholder}
                     className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   />
                 </div>
@@ -187,7 +193,7 @@ export function RegisterPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Şifre <span className="text-rose-500">*</span>
+                {t.register.passwordLabel}
               </label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -199,7 +205,7 @@ export function RegisterPage() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="En az 6 karakter"
+                  placeholder={t.register.passwordPlaceholder}
                   className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -207,7 +213,7 @@ export function RegisterPage() {
 
             <div className="pt-2 border-t border-slate-100">
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                İlk Sitenizin / Apartmanınızın Adı <span className="text-rose-500">*</span>
+                {t.register.siteNameLabel}
               </label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -218,7 +224,7 @@ export function RegisterPage() {
                   required
                   value={siteName}
                   onChange={(e) => setSiteName(e.target.value)}
-                  placeholder="Örn: Çınar Apartmanı"
+                  placeholder={t.register.siteNamePlaceholder}
                   className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -226,7 +232,7 @@ export function RegisterPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Site / Bina Adresi <span className="text-slate-400 font-normal text-[11px]">(Opsiyonel)</span>
+                {t.register.siteAddressLabel}
               </label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -236,7 +242,7 @@ export function RegisterPage() {
                   type="text"
                   value={siteAddress}
                   onChange={(e) => setSiteAddress(e.target.value)}
-                  placeholder="Örn: Kadıköy / İstanbul"
+                  placeholder={t.register.siteAddressPlaceholder}
                   className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -251,10 +257,10 @@ export function RegisterPage() {
                 {isLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Kaydediliyor...</span>
+                    <span>{t.register.submitting}</span>
                   </>
                 ) : (
-                  <span>Yönetici Hesabı Oluştur</span>
+                  <span>{t.register.submit}</span>
                 )}
               </button>
             </div>
@@ -262,13 +268,13 @@ export function RegisterPage() {
 
           <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
             <div>
-              Zaten hesabınız var mı?{' '}
+              {t.register.hasAccount}{' '}
               <Link to="/login" className="font-semibold text-blue-600 hover:text-blue-700 underline">
-                Giriş Yapın
+                {t.register.loginLink}
               </Link>
             </div>
             <Link to="/" className="text-slate-500 hover:text-slate-700 underline">
-              Ana Sayfaya Dön
+              {t.register.backHome}
             </Link>
           </div>
         </div>

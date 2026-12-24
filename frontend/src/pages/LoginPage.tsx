@@ -3,12 +3,15 @@ import { useNavigate, useLocation, Navigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
 import { authApi } from '../api/auth';
 import { maskPhoneInput, cleanPhone, formatPhone } from '../utils/phone';
+import { useI18n } from '../i18n';
+import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
 import { Building2, Lock, Mail, AlertCircle, Loader2, ArrowLeft } from 'lucide-react';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user, setAuth } = useAuthStore();
+  const { t } = useI18n();
 
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -37,7 +40,7 @@ export function LoginPage() {
     setError(null);
 
     if (!loginIdentifier.trim() || !password.trim()) {
-      setError('Lütfen telefon numarası / e-posta ve şifrenizi giriniz.');
+      setError(t.login.missingFields);
       return;
     }
 
@@ -71,7 +74,7 @@ export function LoginPage() {
       ) {
         setError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setError('Giriş başarısız. Lütfen internet bağlantınızı kontrol ediniz.');
+        setError(t.login.loginFailed);
       }
     } finally {
       setIsLoading(false);
@@ -94,7 +97,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-slate-100 to-slate-200 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-linear-to-b from-slate-100 to-slate-200 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <LanguageSwitcher />
+      </div>
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
           <div className="w-14 h-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/20">
@@ -102,10 +108,10 @@ export function LoginPage() {
           </div>
         </div>
         <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900">
-          Site Yönetim Sistemi
+          {t.login.title}
         </h2>
         <p className="mt-1 text-center text-sm text-slate-500">
-          Giriş yaparak yönetim paneline erişin
+          {t.login.subtitle}
         </p>
       </div>
 
@@ -121,7 +127,7 @@ export function LoginPage() {
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Telefon Numarası veya E-posta
+                {t.login.identifierLabel}
               </label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -132,7 +138,7 @@ export function LoginPage() {
                   required
                   value={loginIdentifier}
                   onChange={handleIdentifierChange}
-                  placeholder="5XX XXX XX XX veya e-posta adresi"
+                  placeholder={t.login.identifierPlaceholder}
                   className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -140,7 +146,7 @@ export function LoginPage() {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Şifre
+                {t.login.passwordLabel}
               </label>
               <div className="relative rounded-xl shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -151,7 +157,7 @@ export function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder={t.login.passwordPlaceholder}
                   className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                 />
               </div>
@@ -166,19 +172,19 @@ export function LoginPage() {
                 {isLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Giriş Yapılıyor...</span>
+                    <span>{t.login.submitting}</span>
                   </>
                 ) : (
-                  <span>Giriş Yap</span>
+                  <span>{t.login.submit}</span>
                 )}
               </button>
             </div>
           </form>
 
           <div className="mt-4 text-center text-xs text-slate-600">
-            Yönetici hesabınız yok mu?{' '}
+            {t.login.noAccount}{' '}
             <Link to="/register" className="font-semibold text-blue-600 hover:text-blue-700 underline">
-              Ücretsiz Kayıt Olun
+              {t.login.registerLink}
             </Link>
           </div>
 
@@ -186,10 +192,10 @@ export function LoginPage() {
           <div className="mt-6 pt-6 border-t border-slate-100">
             <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs">
               <span className="font-semibold text-slate-800 block mb-1">
-                Sistemi İncelemek İçin Demo Girişi
+                {t.login.demoHintTitle}
               </span>
               <p className="text-slate-500 mb-3">
-                10 daireli örnek sitede aidat geçmişi, kasa hareketleri ve sayaç dağıtımı hazır durumdadır.
+                {t.login.demoHintBody}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -197,7 +203,7 @@ export function LoginPage() {
                   onClick={fillDemoAdmin}
                   className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-700 font-medium hover:bg-slate-100 hover:text-blue-600 transition-colors text-center cursor-pointer"
                 >
-                  <span className="block font-semibold">Demo Yönetici</span>
+                  <span className="block font-semibold">{t.login.demoAdminBtn}</span>
                   <span className="text-[11px] text-slate-500 font-mono">0555 123 45 67</span>
                 </button>
                 <button
@@ -205,12 +211,13 @@ export function LoginPage() {
                   onClick={fillDemoResident}
                   className="px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-slate-700 font-medium hover:bg-slate-100 hover:text-blue-600 transition-colors text-center cursor-pointer"
                 >
-                  <span className="block font-semibold">Demo Sakin</span>
+                  <span className="block font-semibold">{t.login.demoResidentBtn}</span>
                   <span className="text-[11px] text-slate-500 font-mono">0542 301 00 01</span>
                 </button>
               </div>
               <div className="mt-2 text-center text-[11px] text-slate-500">
-                Ortak Demo Şifresi: <code className="font-mono font-semibold text-slate-700">Demo1234!</code>
+                {t.login.demoCommonPassword}{' '}
+                <code className="font-mono font-semibold text-slate-700">Demo1234!</code>
               </div>
             </div>
           </div>
@@ -220,7 +227,7 @@ export function LoginPage() {
             <div className="mt-3">
               <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs flex items-center justify-between">
                 <div>
-                  <span className="font-semibold text-slate-700">Sistem Sahibi (Owner): </span>
+                  <span className="font-semibold text-slate-700">{t.login.demoOwnerHint}: </span>
                   <span className="text-slate-500 font-mono">{formatPhone('05000000000')}</span>
                 </div>
                 <button
@@ -228,7 +235,7 @@ export function LoginPage() {
                   onClick={fillDefaultOwner}
                   className="text-xs font-medium text-blue-600 hover:text-blue-700 underline cursor-pointer"
                 >
-                  Doldur
+                  {t.login.demoOwnerFill}
                 </button>
               </div>
             </div>
@@ -240,7 +247,7 @@ export function LoginPage() {
               className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Ana Sayfaya Dön</span>
+              <span>{t.login.backHome}</span>
             </Link>
           </div>
         </div>

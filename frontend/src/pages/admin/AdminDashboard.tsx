@@ -26,6 +26,8 @@ import { maskPhoneInput, cleanPhone, formatPhone } from '../../utils/phone';
 import { formatPeriodMonthYear } from '../../utils/date';
 import { isDemoUser } from '../../utils/demo';
 import { ChangePasswordModal } from '../../components/auth/ChangePasswordModal';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
+import { useI18n } from '../../i18n';
 import {
   Building,
   Plus,
@@ -74,6 +76,7 @@ export function AdminDashboard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, updateUser, logout } = useAuthStore();
+  const { t, language, locale, fmt } = useI18n();
 
   const { data: adminSites = [] } = useQuery({
     queryKey: ['admin', 'sites'],
@@ -149,7 +152,7 @@ export function AdminDashboard() {
     queryFn: () => ownerApi.getSiteDetails(siteIdQuery!),
     enabled: isOwnerViewing && !!siteIdQuery,
   });
-  const currentSiteName = siteDetails?.name || currentAdminSite?.name || 'Site Yönetimi';
+  const currentSiteName = siteDetails?.name || currentAdminSite?.name || t.admin.header.defaultSiteName;
 
   const createSiteMutation = useMutation({
     mutationFn: (payload: { name: string; address?: string }) => adminApi.createSite(payload),
@@ -162,7 +165,7 @@ export function AdminDashboard() {
       setIsCreateSiteModalOpen(false);
       setNewSiteForm({ name: '', address: '' });
       setCreateSiteError(null);
-      toast.success('Yeni site başarıyla oluşturuldu.');
+      toast.success(t.admin.toasts.siteCreated);
     },
     onError: (err: unknown) => {
       if (
@@ -173,7 +176,7 @@ export function AdminDashboard() {
       ) {
         setCreateSiteError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setCreateSiteError('Site oluşturulurken hata oluştu');
+        setCreateSiteError(t.admin.toasts.siteCreateError);
       }
     },
   });
@@ -203,11 +206,11 @@ export function AdminDashboard() {
 
   const apartments = useMemo(() => {
     return [...rawApartments].sort((a, b) => {
-      const blockCompare = (a.block_name || '').localeCompare(b.block_name || '', 'tr', { numeric: true });
+      const blockCompare = (a.block_name || '').localeCompare(b.block_name || '', locale, { numeric: true });
       if (blockCompare !== 0) return blockCompare;
-      return a.door_number.localeCompare(b.door_number, 'tr', { numeric: true });
+      return a.door_number.localeCompare(b.door_number, locale, { numeric: true });
     });
-  }, [rawApartments]);
+  }, [rawApartments, locale]);
 
   const { data: blocks = [], isLoading: isLoadingBlocks } = useQuery({
     queryKey: ['admin', 'blocks', siteIdQuery],
@@ -239,7 +242,7 @@ export function AdminDashboard() {
       setHasOwnerOnCreate(false);
       setHasTenantOnCreate(false);
       setAptError(null);
-      toast.success('Daire başarıyla eklendi.');
+      toast.success(t.admin.toasts.aptCreated);
     },
     onError: (err: unknown) => {
       if (
@@ -250,7 +253,7 @@ export function AdminDashboard() {
       ) {
         setAptError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setAptError('Daire eklenirken hata oluştu');
+        setAptError(t.admin.toasts.aptCreateError);
       }
     },
   });
@@ -267,12 +270,12 @@ export function AdminDashboard() {
       setSelectedExemptAptId('');
       toast.success(
         updatedApt.is_due_exempt
-          ? `No: ${updatedApt.door_number} aidattan muaf olarak işaretlendi ve varsa ödenmemiş aidat borcu silindi.`
-          : `No: ${updatedApt.door_number} için aidat muafiyeti kaldırıldı.`
+          ? fmt(t.admin.toasts.exemptEnabled, { door: updatedApt.door_number })
+          : fmt(t.admin.toasts.exemptDisabled, { door: updatedApt.door_number })
       );
     },
     onError: () => {
-      toast.error('Aidat muafiyeti güncellenirken hata oluştu.');
+      toast.error(t.admin.toasts.exemptError);
     },
   });
 
@@ -281,10 +284,10 @@ export function AdminDashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'apartments', siteIdQuery] });
       queryClient.invalidateQueries({ queryKey: ['resident', 'my-apartments'] });
-      toast.success('Daire pasife alındı.');
+      toast.success(t.admin.toasts.aptDeleted);
     },
     onError: () => {
-      toast.error('Daire pasife alınırken hata oluştu.');
+      toast.error(t.admin.toasts.aptDeleteError);
     },
   });
 
@@ -294,10 +297,10 @@ export function AdminDashboard() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'blocks', siteIdQuery] });
       setNewBlockName('');
       setIsBlockModalOpen(false);
-      toast.success('Blok başarıyla oluşturuldu.');
+      toast.success(t.admin.toasts.blockCreated);
     },
     onError: () => {
-      toast.error('Blok oluşturulurken hata oluştu.');
+      toast.error(t.admin.toasts.blockCreateError);
     },
   });
 
@@ -305,10 +308,10 @@ export function AdminDashboard() {
     mutationFn: (id: string) => adminApi.deleteBlock(id, siteIdQuery),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'blocks', siteIdQuery] });
-      toast.success('Blok silindi.');
+      toast.success(t.admin.toasts.blockDeleted);
     },
     onError: () => {
-      toast.error('Blok silinirken hata oluştu.');
+      toast.error(t.admin.toasts.blockDeleteError);
     },
   });
 
@@ -330,10 +333,10 @@ export function AdminDashboard() {
       setEditingResidentId(null);
       setActiveAptForAction(null);
       setResidentForm({ full_name: '', email: '', phone: '', password: '' });
-      toast.success('Sakin bilgileri başarıyla kaydedildi.');
+      toast.success(t.admin.toasts.residentSaved);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Sakin atanırken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.residentSaveError;
       toast.error(msg);
     },
   });
@@ -362,10 +365,10 @@ export function AdminDashboard() {
       setEditingResidentId(null);
       setActiveAptForAction(null);
       setResidentForm({ full_name: '', email: '', phone: '', password: '' });
-      toast.success('Sakin bilgileri başarıyla güncellendi.');
+      toast.success(t.admin.toasts.residentUpdated);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Sakin güncellenirken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.residentUpdateError;
       toast.error(msg);
     },
   });
@@ -379,10 +382,10 @@ export function AdminDashboard() {
       setIsRemoveTenantModalOpen(false);
       setActiveAptForAction(null);
       setRemoveTenantForm({ debt_action: 'keep', notes: '' });
-      toast.success('Kiracı başarıyla çıkarıldı.');
+      toast.success(t.admin.toasts.tenantRemoved);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Kiracı çıkarılırken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.tenantRemoveError;
       toast.error(msg);
     },
   });
@@ -478,23 +481,23 @@ export function AdminDashboard() {
         const next = { ...prev };
         if (parsed.category_id) {
           next.category_id = parsed.category_id;
-          filledFields.push('kategori');
+          filledFields.push(t.admin.expenses.fieldCategory);
         }
         if (typeof parsed.amount === 'number' && parsed.amount > 0) {
           next.amount = parsed.amount;
-          filledFields.push('tutar');
+          filledFields.push(t.admin.expenses.fieldAmount);
         }
         if (parsed.expense_date) {
           next.expense_date = parsed.expense_date;
-          filledFields.push('tarih');
+          filledFields.push(t.admin.expenses.fieldDate);
         }
         if (parsed.description) {
           next.description = parsed.description;
-          filledFields.push('açıklama');
+          filledFields.push(t.admin.expenses.fieldDesc);
         }
         if (parsed.receipt_note) {
           next.receipt_note = parsed.receipt_note;
-          filledFields.push('fiş/fatura no');
+          filledFields.push(t.admin.expenses.fieldReceipt);
         }
         return next;
       });
@@ -502,18 +505,18 @@ export function AdminDashboard() {
       if (filledFields.length > 0) {
         setExpenseParseMessage({
           type: 'success',
-          text: `Belgeden doldurulan alanlar: ${filledFields.join(', ')}. Kaydetmeden önce kontrol edin.`,
+          text: fmt(t.admin.expenses.parseSuccess, { fields: filledFields.join(', ') }),
         });
       } else {
         setExpenseParseMessage({
           type: 'warning',
-          text: 'Belge okundu ancak otomatik doldurulacak net alan bulunamadı. Lütfen alanları manuel girin.',
+          text: t.admin.expenses.parseNoFields,
         });
       }
     } catch (err: any) {
       setExpenseParseMessage({
         type: 'warning',
-        text: err.response?.data?.error || 'Belge otomatik okunamadı. Belge ekte kalır; alanları manuel doldurabilirsiniz.',
+        text: err.response?.data?.error || t.admin.expenses.parseFailed,
       });
     } finally {
       setIsParsingExpense(false);
@@ -609,7 +612,7 @@ export function AdminDashboard() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'dues', siteIdQuery] });
       setIsSetDueModalOpen(false);
       setDueError(null);
-      toast.success('Aidat tutarı başarıyla güncellendi.');
+      toast.success(t.admin.toasts.dueUpdated);
     },
     onError: (err: unknown) => {
       if (
@@ -620,7 +623,7 @@ export function AdminDashboard() {
       ) {
         setDueError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setDueError('Aidat güncellenirken hata oluştu');
+        setDueError(t.admin.toasts.dueUpdateError);
       }
     },
   });
@@ -630,15 +633,18 @@ export function AdminDashboard() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'debts'] });
       setAccrueSuccess(
-        `${data.target_month} dönemi için ${data.created_count} daireye toplam ₺${(
-          data.created_count * data.amount
-        ).toLocaleString('tr-TR')} aidat borcu tahakkuk ettirildi. (${data.skipped_count} daire atlandı/zaten yansıtılmıştı)`
+        fmt(t.admin.toasts.accrueAlert, {
+          month: data.target_month,
+          created: data.created_count,
+          total: (data.created_count * data.amount).toLocaleString(locale),
+          skipped: data.skipped_count,
+        })
       );
-      toast.success(`${data.target_month} dönemi aidatları tahakkuk ettirildi.`);
+      toast.success(fmt(t.admin.toasts.accrueToast, { month: data.target_month }));
       setTimeout(() => setAccrueSuccess(null), 8000);
     },
     onError: () => {
-      toast.error('Tahakkuk oluşturulurken hata oluştu. Lütfen sitede tanımlı geçerli bir aidat tutarı olduğundan emin olun.');
+      toast.error(t.admin.toasts.accrueError);
     },
   });
 
@@ -649,7 +655,7 @@ export function AdminDashboard() {
       setIsManualDebtModalOpen(false);
       setManualDebtForm({ apartment_id: '', type: 'fixture', amount: 0, description: '' });
       setManualDebtError(null);
-      toast.success('Borç kaydı başarıyla oluşturuldu.');
+      toast.success(t.admin.toasts.debtCreated);
     },
     onError: (err: unknown) => {
       if (
@@ -660,7 +666,7 @@ export function AdminDashboard() {
       ) {
         setManualDebtError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setManualDebtError('Borç kaydı oluşturulurken hata oluştu');
+        setManualDebtError(t.admin.toasts.debtCreateError);
       }
     },
   });
@@ -673,12 +679,16 @@ export function AdminDashboard() {
       setManualDebtForm({ apartment_id: '', type: 'fixture', amount: 0, description: '' });
       setDebtTargetMode('single');
       setManualDebtError(null);
-      setAccrueSuccess(
-        `Toplu Borçlandırma Başarılı: ${data.created_count} daireye toplam ₺${data.total_amount.toLocaleString(
-          'tr-TR'
-        )} borç tahakkuk ettirildi.${data.skipped_count > 0 ? ` (${data.skipped_count} daire ev sahibi bulunamadığı için atlandı)` : ''}`
-      );
-      toast.success(`${data.created_count} daireye toplu borç tahakkuk ettirildi.`);
+      const baseAlert = fmt(t.admin.toasts.bulkDebtAlert, {
+        created: data.created_count,
+        total: data.total_amount.toLocaleString(locale),
+      });
+      const skippedSuffix =
+        data.skipped_count > 0
+          ? fmt(t.admin.toasts.bulkDebtSkipped, { skipped: data.skipped_count })
+          : '';
+      setAccrueSuccess(`${baseAlert}${skippedSuffix}`);
+      toast.success(fmt(t.admin.toasts.bulkDebtToast, { created: data.created_count }));
       setTimeout(() => setAccrueSuccess(null), 8000);
     },
     onError: (err: unknown) => {
@@ -690,7 +700,7 @@ export function AdminDashboard() {
       ) {
         setManualDebtError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setManualDebtError('Toplu borç kaydı oluşturulurken hata oluştu');
+        setManualDebtError(t.admin.toasts.bulkDebtCreateError);
       }
     },
   });
@@ -699,10 +709,10 @@ export function AdminDashboard() {
     mutationFn: (id: string) => dueApi.deleteDebt(id, siteIdQuery),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'debts'] });
-      toast.success('Borç başarıyla silindi.');
+      toast.success(t.admin.toasts.debtDeleted);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Borç silinirken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.debtDeleteError;
       toast.error(msg);
     },
   });
@@ -716,7 +726,7 @@ export function AdminDashboard() {
       setIsPaymentModalOpen(false);
       setSelectedDebtForPayment(null);
       setPaymentError(null);
-      toast.success('Ödeme başarıyla kaydedildi.');
+      toast.success(t.admin.toasts.paymentRecorded);
     },
     onError: (err: unknown) => {
       if (
@@ -727,7 +737,7 @@ export function AdminDashboard() {
       ) {
         setPaymentError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setPaymentError('Ödeme kaydedilirken hata oluştu');
+        setPaymentError(t.admin.toasts.paymentRecordError);
       }
     },
   });
@@ -741,10 +751,10 @@ export function AdminDashboard() {
       if (selectedDebtForHistory) {
         queryClient.invalidateQueries({ queryKey: ['admin', 'debt-payments', selectedDebtForHistory.id] });
       }
-      toast.success('Ödeme kaydı silindi.');
+      toast.success(t.admin.toasts.paymentDeleted);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Ödeme silinirken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.paymentDeleteError;
       toast.error(msg);
     },
   });
@@ -765,7 +775,7 @@ export function AdminDashboard() {
       });
       resetExpenseInvoiceState();
       setExpenseError(null);
-      toast.success('Masraf kaydı başarıyla eklendi.');
+      toast.success(t.admin.toasts.expenseCreated);
     },
     onError: (err: unknown) => {
       if (
@@ -776,7 +786,7 @@ export function AdminDashboard() {
       ) {
         setExpenseError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setExpenseError('Masraf kaydı eklenirken hata oluştu');
+        setExpenseError(t.admin.toasts.expenseCreateError);
       }
     },
   });
@@ -786,10 +796,10 @@ export function AdminDashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'expenses'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'treasury'] });
-      toast.success('Masraf kaydı silindi.');
+      toast.success(t.admin.toasts.expenseDeleted);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Masraf silinirken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.expenseDeleteError;
       toast.error(msg);
     },
   });
@@ -801,7 +811,7 @@ export function AdminDashboard() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'all-expense-categories'] });
       setNewCategoryName('');
       setCategoryError(null);
-      toast.success('Kategori başarıyla oluşturuldu.');
+      toast.success(t.admin.toasts.categoryCreated);
     },
     onError: (err: unknown) => {
       if (
@@ -812,7 +822,7 @@ export function AdminDashboard() {
       ) {
         setCategoryError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setCategoryError('Kategori eklenirken hata oluştu');
+        setCategoryError(t.admin.toasts.categoryCreateError);
       }
     },
   });
@@ -825,7 +835,7 @@ export function AdminDashboard() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'all-expense-categories'] });
       setEditingCategory(null);
       setCategoryError(null);
-      toast.success('Kategori güncellendi.');
+      toast.success(t.admin.toasts.categoryUpdated);
     },
     onError: (err: unknown) => {
       if (
@@ -836,7 +846,7 @@ export function AdminDashboard() {
       ) {
         setCategoryError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setCategoryError('Kategori güncellenirken hata oluştu');
+        setCategoryError(t.admin.toasts.categoryUpdateError);
       }
     },
   });
@@ -846,10 +856,10 @@ export function AdminDashboard() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'expense-categories'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'all-expense-categories'] });
-      toast.success(data?.message || 'Kategori başarıyla silindi.');
+      toast.success(data?.message || t.admin.toasts.categoryDeleted);
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Kategori silinirken hata oluştu';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || t.admin.toasts.categoryDeleteError;
       toast.error(msg);
     },
   });
@@ -861,7 +871,7 @@ export function AdminDashboard() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'treasury'] });
       setIsInitialBalanceModalOpen(false);
       setInitialBalanceError(null);
-      toast.success('Devir bakiyesi güncellendi.');
+      toast.success(t.admin.toasts.initialBalanceUpdated);
     },
     onError: (err: unknown) => {
       if (
@@ -872,7 +882,7 @@ export function AdminDashboard() {
       ) {
         setInitialBalanceError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setInitialBalanceError('Devir bakiyesi güncellenirken hata oluştu');
+        setInitialBalanceError(t.admin.toasts.initialBalanceUpdateError);
       }
     },
   });
@@ -890,10 +900,10 @@ export function AdminDashboard() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'consumption-periods', siteIdQuery] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'debts', siteIdQuery] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'meter-previous-readings', siteIdQuery] });
-      toast.success('Faturalandırma dönemi silindi.');
+      toast.success(t.admin.toasts.periodDeleted);
     },
     onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Faturalandırma oturumu silinemedi');
+      toast.error(err.response?.data?.error || t.admin.toasts.periodDeleteError);
     },
   });
 
@@ -920,10 +930,10 @@ export function AdminDashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'announcements', siteIdQuery] });
       setAnnouncementToDelete(null);
-      toast.success('Duyuru başarıyla silindi.');
+      toast.success(t.admin.toasts.announcementDeleted);
     },
     onError: (err: any) => {
-      toast.error(err.response?.data?.error || 'Duyuru silinirken bir hata oluştu');
+      toast.error(err.response?.data?.error || t.admin.toasts.announcementDeleteError);
     },
   });
 
@@ -963,54 +973,64 @@ export function AdminDashboard() {
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-16">
       {/* Top Navbar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
             {isOwnerViewing && (
               <button
                 onClick={() => navigate('/owner/sites')}
-                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition-colors mr-1 cursor-pointer"
-                title="Owner Paneline Dön"
+                className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition-colors mr-1 cursor-pointer shrink-0"
+                title={t.admin.header.backToOwnerTitle}
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-indigo-500/20">
+            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-indigo-500/20 shrink-0">
               <Building className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-bold text-slate-900 leading-tight">
-                  {isOwnerViewing && siteDetails ? `${siteDetails.name} — Yönetim Paneli` : `${currentSiteName} — Yönetim Paneli`}
+                <h1 className="font-bold text-slate-900 leading-tight truncate">
+                  {fmt(t.admin.header.panelTitle, {
+                    site: isOwnerViewing && siteDetails ? siteDetails.name : currentSiteName,
+                  })}
                 </h1>
                 {isOwnerViewing ? (
-                  <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                    Owner Görünümü
+                  <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    {t.admin.header.ownerBadge}
                   </span>
                 ) : (
-                  <span className="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                    Yönetici
+                  <span className="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    {t.admin.header.adminBadge}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500">
-                Her sitede {currentAdminSite?.apartment_limit ?? 10} daireye kadar ücretsiz • Aktif: {apartments.length} / {currentAdminSite?.apartment_limit ?? 10} Daire
+              <p className="text-xs text-slate-500 truncate">
+                {fmt(t.admin.header.freeLimitSubtitle, {
+                  limit: currentAdminSite?.apartment_limit ?? 10,
+                  active: apartments.length,
+                })}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <LanguageSwitcher />
             {!isOwnerViewing && (
               <>
                 {adminSites.length > 0 && (
                   <select
                     value={siteIdQuery || ''}
                     onChange={(e) => setSearchParams({ siteId: e.target.value })}
-                    className="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl px-2.5 py-1.5 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-                    title="Aktif Siteyi Değiştir"
+                    className="text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl px-2.5 py-1.5 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 cursor-pointer max-w-[200px]"
+                    title={t.admin.header.switchSiteTitle}
                   >
                     {adminSites.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({s.apartment_count}/{s.apartment_limit} Daire)
+                        {fmt(t.admin.header.siteOption, {
+                          name: s.name,
+                          count: s.apartment_count,
+                          limit: s.apartment_limit,
+                        })}
                       </option>
                     ))}
                   </select>
@@ -1019,10 +1039,10 @@ export function AdminDashboard() {
                   type="button"
                   onClick={() => setIsCreateSiteModalOpen(true)}
                   className="flex items-center gap-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 py-1.5 px-3 rounded-xl transition-colors shadow-xs cursor-pointer"
-                  title="Yeni Site / Apartman Ekle"
+                  title={t.admin.header.addSiteTitle}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Site Ekle</span>
+                  <span className="hidden lg:inline">{t.admin.header.addSiteBtn}</span>
                 </button>
               </>
             )}
@@ -1030,11 +1050,11 @@ export function AdminDashboard() {
               <button
                 onClick={() => navigate(`/resident/dashboard?site_id=${myResidentApt.site_id}`)}
                 className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 py-1.5 px-3 rounded-xl transition-colors cursor-pointer"
-                title="Malik / Sakin görünümüne geç"
+                title={t.admin.header.residentSwitchTitle}
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>
-                  {myResidentApt.is_owner ? 'Malik Görünümü' : 'Sakin Görünümü'} (No: {myResidentApt.door_number})
+                <span className="hidden xl:inline">
+                  {myResidentApt.is_owner ? t.admin.header.ownerViewLabel : t.admin.header.residentViewLabel} (No: {myResidentApt.door_number})
                 </span>
               </button>
             )}
@@ -1046,18 +1066,18 @@ export function AdminDashboard() {
               <button
                 onClick={() => setIsPasswordModalOpen(true)}
                 className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 py-1.5 px-3 rounded-lg transition-colors cursor-pointer"
-                title="Şifrenizi Değiştirin"
+                title={t.admin.header.changePasswordTitle}
               >
                 <KeyRound className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">Şifre Değiştir</span>
+                <span className="hidden xl:inline">{t.admin.header.changePasswordBtn}</span>
               </button>
             )}
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 text-xs text-rose-600 hover:text-rose-700 font-medium py-1.5 px-3 rounded-lg hover:bg-rose-50 transition-colors"
+              className="flex items-center gap-1.5 text-xs text-rose-600 hover:text-rose-700 font-medium py-1.5 px-3 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Çıkış Yap</span>
+              <span className="hidden sm:inline">{t.common.logout}</span>
             </button>
           </div>
         </div>
@@ -1068,29 +1088,29 @@ export function AdminDashboard() {
         {/* Stats Row */}
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Daire</span>
+            <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.stats.totalApartments}</span>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold text-slate-900">{apartments.length}</span>
             </div>
-            <span className="text-[11px] text-slate-400 block mt-1">Kayıtlı aktif daireler</span>
+            <span className="text-[11px] text-slate-400 block mt-1">{t.admin.stats.totalApartmentsSub}</span>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500 block mb-1">Kiracılı Daireler</span>
+            <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.stats.tenantOccupied}</span>
             <span className="text-2xl font-bold text-indigo-600">{occupiedTenants}</span>
-            <span className="text-[11px] text-slate-400 block mt-1">Aktif kiracılı daire</span>
+            <span className="text-[11px] text-slate-400 block mt-1">{t.admin.stats.tenantOccupiedSub}</span>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500 block mb-1">Ev Sahibi Oturan</span>
+            <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.stats.ownerOccupied}</span>
             <span className="text-2xl font-bold text-emerald-600">{occupiedOwners}</span>
-            <span className="text-[11px] text-slate-400 block mt-1">Malik ikametli daire</span>
+            <span className="text-[11px] text-slate-400 block mt-1">{t.admin.stats.ownerOccupiedSub}</span>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500 block mb-1">Boş Daireler</span>
+            <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.stats.empty}</span>
             <span className="text-2xl font-bold text-slate-600">{emptyCount}</span>
-            <span className="text-[11px] text-slate-400 block mt-1">Sakin atanmamış daire</span>
+            <span className="text-[11px] text-slate-400 block mt-1">{t.admin.stats.emptySub}</span>
           </div>
         </div>
 
@@ -1106,7 +1126,7 @@ export function AdminDashboard() {
             }`}
           >
             <Home className="w-3.5 h-3.5 shrink-0" />
-            <span>Daireler</span>
+            <span>{t.admin.tabs.apartments}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'apartments' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1125,7 +1145,7 @@ export function AdminDashboard() {
             }`}
           >
             <Layers className="w-3.5 h-3.5 shrink-0" />
-            <span>Bloklar</span>
+            <span>{t.admin.tabs.blocks}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'blocks' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1147,7 +1167,7 @@ export function AdminDashboard() {
             }`}
           >
             <Receipt className="w-3.5 h-3.5 shrink-0" />
-            <span>Aidat Ayarları</span>
+            <span>{t.admin.tabs.dues}</span>
           </button>
 
           <button
@@ -1159,7 +1179,7 @@ export function AdminDashboard() {
             }`}
           >
             <BadgeDollarSign className="w-3.5 h-3.5 shrink-0" />
-            <span>Borçlar</span>
+            <span>{t.admin.tabs.debts}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'debts' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1178,7 +1198,7 @@ export function AdminDashboard() {
             }`}
           >
             <CreditCard className="w-3.5 h-3.5 shrink-0" />
-            <span>Tahsilatlar</span>
+            <span>{t.admin.tabs.payments}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'payments' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1197,7 +1217,7 @@ export function AdminDashboard() {
             }`}
           >
             <TrendingDown className="w-3.5 h-3.5 shrink-0" />
-            <span>Masraflar</span>
+            <span>{t.admin.tabs.expenses}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'expenses' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1216,7 +1236,7 @@ export function AdminDashboard() {
             }`}
           >
             <Wallet className="w-3.5 h-3.5 shrink-0" />
-            <span>Şeffaf Kasa</span>
+            <span>{t.admin.tabs.treasury}</span>
           </button>
 
           <div className="hidden lg:block w-px h-5 bg-slate-300/80 mx-1 shrink-0" />
@@ -1231,7 +1251,7 @@ export function AdminDashboard() {
             }`}
           >
             <Gauge className="w-3.5 h-3.5 shrink-0" />
-            <span>Sayaç & Tüketim</span>
+            <span>{t.admin.tabs.meters}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'meters' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1250,7 +1270,7 @@ export function AdminDashboard() {
             }`}
           >
             <Megaphone className="w-3.5 h-3.5 shrink-0" />
-            <span>Duyurular</span>
+            <span>{t.admin.tabs.announcements}</span>
             <span
               className={`px-1.5 py-0.5 text-[10px] font-bold rounded-full ${
                 activeTab === 'announcements' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/70 text-slate-700'
@@ -1265,26 +1285,31 @@ export function AdminDashboard() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
-              {activeTab === 'apartments' && 'Daire ve Sakin Yönetimi'}
-              {activeTab === 'blocks' && 'Blok Tanımları'}
-              {activeTab === 'dues' && 'Aidat Ayarları & Geçerlilik'}
-              {activeTab === 'debts' && 'Borç ve Tahakkuk Takibi'}
-              {activeTab === 'payments' && 'Tahsilat ve Ödeme Hareketleri'}
-              {activeTab === 'expenses' && 'Site Giderleri ve Masraflar'}
-              {activeTab === 'treasury' && 'Şeffaf Kasa & Mali Durum'}
-              {activeTab === 'meters' && 'Sayaç Okuma & Tüketim Dağıtımı'}
-              {activeTab === 'announcements' && 'Site Sakinleri Duyuru Panosu'}
+              {activeTab === 'apartments' && t.admin.section.apartmentsTitle}
+              {activeTab === 'blocks' && t.admin.section.blocksTitle}
+              {activeTab === 'dues' && t.admin.section.duesTitle}
+              {activeTab === 'debts' && t.admin.section.debtsTitle}
+              {activeTab === 'payments' && t.admin.section.paymentsTitle}
+              {activeTab === 'expenses' && t.admin.section.expensesTitle}
+              {activeTab === 'treasury' && t.admin.section.treasuryTitle}
+              {activeTab === 'meters' && t.admin.section.metersTitle}
+              {activeTab === 'announcements' && t.admin.section.announcementsTitle}
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              {activeTab === 'apartments' && `Toplam ${apartments.length} daire kayıtlı (${occupiedTenants + occupiedOwners} dolu, ${emptyCount} boş)`}
-              {activeTab === 'blocks' && `Sitede tanımlı ${blocks.length} blok bulunmaktadır`}
-              {activeTab === 'dues' && 'Geçerli aidat tutarı ve geçmiş aidat tarifesi listesi'}
-              {activeTab === 'debts' && `Toplam ${debtData?.stats?.total_count || 0} borç kaydı listeleniyor`}
-              {activeTab === 'payments' && `Toplam ${paymentStats?.total_count || 0} tahsilat kaydı işlendi`}
-              {activeTab === 'expenses' && `Toplam ${expenseData?.stats?.total_count || 0} masraf harcaması kaydedildi`}
-              {activeTab === 'treasury' && 'Devir bakiyesi, aylık gelir-gider dengesi ve net kasa durumu'}
-              {activeTab === 'meters' && `Toplam ${consumptionPeriods.length} faturalandırma dönemi kaydedildi`}
-              {activeTab === 'announcements' && `Toplam ${announcements.length} aktif duyuru yayında`}
+              {activeTab === 'apartments' &&
+                fmt(t.admin.section.apartmentsSub, {
+                  total: apartments.length,
+                  occupied: occupiedTenants + occupiedOwners,
+                  empty: emptyCount,
+                })}
+              {activeTab === 'blocks' && fmt(t.admin.section.blocksSub, { count: blocks.length })}
+              {activeTab === 'dues' && t.admin.section.duesSub}
+              {activeTab === 'debts' && fmt(t.admin.section.debtsSub, { count: debtData?.stats?.total_count || 0 })}
+              {activeTab === 'payments' && fmt(t.admin.section.paymentsSub, { count: paymentStats?.total_count || 0 })}
+              {activeTab === 'expenses' && fmt(t.admin.section.expensesSub, { count: expenseData?.stats?.total_count || 0 })}
+              {activeTab === 'treasury' && t.admin.section.treasurySub}
+              {activeTab === 'meters' && fmt(t.admin.section.metersSub, { count: consumptionPeriods.length })}
+              {activeTab === 'announcements' && fmt(t.admin.section.announcementsSub, { count: announcements.length })}
             </p>
           </div>
 
@@ -1298,7 +1323,7 @@ export function AdminDashboard() {
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors cursor-pointer shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Yeni Duyuru Yayınla</span>
+                <span>{t.admin.actions.newAnnouncement}</span>
               </button>
             )}
             {activeTab === 'meters' && (
@@ -1308,14 +1333,14 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
                 >
                   <Tag className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Sayaç Türleri</span>
+                  <span>{t.admin.actions.meterTypes}</span>
                 </button>
                 <button
                   onClick={() => setIsMeterDistModalOpen(true)}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Sayaç Okuma & Fatura Dağıt</span>
+                  <span>{t.admin.actions.newMeterReading}</span>
                 </button>
               </div>
             )}
@@ -1327,10 +1352,10 @@ export function AdminDashboard() {
                     setIsReportModalOpen(true);
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
-                  title="Aylık Gelir (Tahsilat) Raporunu Yazdır"
+                  title={t.admin.actions.monthlyIncomeReportTitle}
                 >
                   <Printer className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Aylık Gelir Raporu</span>
+                  <span>{t.admin.actions.monthlyIncomeReport}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1338,10 +1363,10 @@ export function AdminDashboard() {
                     setIsReportModalOpen(true);
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
-                  title="Aylık Gider (Masraf) Raporunu Yazdır"
+                  title={t.admin.actions.monthlyExpenseReportTitle}
                 >
                   <Printer className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Aylık Gider Raporu</span>
+                  <span>{t.admin.actions.monthlyExpenseReport}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1352,7 +1377,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
                 >
                   <Pencil className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Devir Bakiyesi Belirle</span>
+                  <span>{t.admin.actions.setInitialBalance}</span>
                 </button>
               </div>
             )}
@@ -1365,17 +1390,17 @@ export function AdminDashboard() {
                     setIsReportModalOpen(true);
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
-                  title="Aylık Gider (Masraf) Raporunu Yazdır"
+                  title={t.admin.actions.monthlyExpenseReportTitle}
                 >
                   <Printer className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Aylık Gider Raporu</span>
+                  <span>{t.admin.actions.monthlyExpenseReport}</span>
                 </button>
                 <button
                   onClick={() => setIsCategoryModalOpen(true)}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
                 >
                   <Tag className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Kategorileri Yönet</span>
+                  <span>{t.admin.actions.manageCategories}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1385,7 +1410,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Masraf Ekle</span>
+                  <span>{t.admin.actions.newExpense}</span>
                 </button>
               </div>
             )}
@@ -1398,10 +1423,10 @@ export function AdminDashboard() {
                     setIsReportModalOpen(true);
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition-colors cursor-pointer shadow-xs"
-                  title="Aylık Gelir (Tahsilat) Raporunu Yazdır"
+                  title={t.admin.actions.monthlyIncomeReportTitle}
                 >
                   <Printer className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Aylık Gelir Raporu</span>
+                  <span>{t.admin.actions.monthlyIncomeReport}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1411,7 +1436,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-xl hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Açık Borçlardan Ödeme Al</span>
+                  <span>{t.admin.actions.collectFromOpenDebts}</span>
                 </button>
               </div>
             )}
@@ -1420,7 +1445,7 @@ export function AdminDashboard() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => {
-                    if (window.confirm('Bu ay için tüm aktif dairelere aidat borcu yansıtılsın mı?')) {
+                    if (window.confirm(t.admin.actions.accrueConfirm)) {
                       accrueMutation.mutate();
                     }
                   }}
@@ -1428,14 +1453,14 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-xl hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   <RotateCcw className={`w-3.5 h-3.5 ${accrueMutation.isPending ? 'animate-spin' : ''}`} />
-                  <span>Bu Ayı Tahakkuk Ettir</span>
+                  <span>{t.admin.actions.accrueThisMonth}</span>
                 </button>
                 <button
                   onClick={() => setIsSetDueModalOpen(true)}
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Aidat Tutarı Güncelle</span>
+                  <span>{t.admin.actions.updateDueRate}</span>
                 </button>
               </div>
             )}
@@ -1447,7 +1472,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Borç Ekle (Demirbaş / Diğer)</span>
+                  <span>{t.admin.actions.newDebt}</span>
                 </button>
               </div>
             )}
@@ -1458,7 +1483,7 @@ export function AdminDashboard() {
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="Kapı no, kişi veya blok ara..."
+                    placeholder={t.admin.actions.searchApartmentPlaceholder}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     className="pl-9 pr-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 shadow-xs"
@@ -1469,7 +1494,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Yeni Daire Ekle</span>
+                  <span>{t.admin.actions.newApartment}</span>
                 </button>
               </div>
             )}
@@ -1480,19 +1505,19 @@ export function AdminDashboard() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Yeni Blok Tanımla</span>
+                <span>{t.admin.actions.newBlock}</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Tab 1: Daireler Tablosu */}
+        {/* Tab 1: Apartments Table */}
         {activeTab === 'apartments' && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             {isLoadingApts ? (
               <div className="p-12 text-center text-slate-500">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-indigo-600 mb-2" />
-                <span className="text-xs">Daireler yükleniyor...</span>
+                <span className="text-xs">{t.admin.apartments.loading}</span>
               </div>
             ) : filteredApartments.length === 0 ? (
               <div className="p-12 text-center">
@@ -1500,12 +1525,10 @@ export function AdminDashboard() {
                   <Home className="w-6 h-6" />
                 </div>
                 <h3 className="text-sm font-semibold text-slate-800 mb-1">
-                  {search ? 'Aramaya uygun daire bulunamadı' : 'Kayıtlı daire bulunmuyor'}
+                  {search ? t.admin.apartments.emptySearchTitle : t.admin.apartments.emptyTitle}
                 </h3>
                 <p className="text-xs text-slate-500 mb-4 max-w-sm mx-auto">
-                  {search
-                    ? 'Arama kriterlerinizi değiştirerek tekrar deneyebilirsiniz.'
-                    : 'Yeni daireler tanımlayarak kat maliki ve kiracı atamalarını yapın.'}
+                  {search ? t.admin.apartments.emptySearchSub : t.admin.apartments.emptySub}
                 </p>
                 {!search && (
                   <button
@@ -1513,7 +1536,7 @@ export function AdminDashboard() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-all cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>İlk Daireyi Ekle</span>
+                    <span>{t.admin.apartments.addFirstBtn}</span>
                   </button>
                 )}
               </div>
@@ -1522,11 +1545,11 @@ export function AdminDashboard() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
                     <tr>
-                      <th className="px-5 py-3.5">Daire / Blok</th>
-                      <th className="px-5 py-3.5">Ev Sahibi (Malik)</th>
-                      <th className="px-5 py-3.5">Kiracı</th>
-                      <th className="px-5 py-3.5">Durum</th>
-                      <th className="px-5 py-3.5 text-right">İşlemler</th>
+                      <th className="px-5 py-3.5">{t.admin.apartments.thAptBlock}</th>
+                      <th className="px-5 py-3.5">{t.admin.apartments.thOwner}</th>
+                      <th className="px-5 py-3.5">{t.admin.apartments.thTenant}</th>
+                      <th className="px-5 py-3.5">{t.admin.apartments.thStatus}</th>
+                      <th className="px-5 py-3.5 text-right">{t.admin.apartments.thActions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
@@ -1543,13 +1566,15 @@ export function AdminDashboard() {
                                 {apt.block_name ? `${apt.block_name} - No: ${apt.door_number}` : `No: ${apt.door_number}`}
                               </span>
                               {apt.floor !== null && apt.floor !== undefined && (
-                                <span className="text-[11px] text-slate-400">Kat: {apt.floor}</span>
+                                <span className="text-[11px] text-slate-400">
+                                  {fmt(t.admin.apartments.floorPrefix, { floor: apt.floor })}
+                                </span>
                               )}
                             </div>
                           </div>
                         </td>
 
-                        {/* Ev Sahibi */}
+                        {/* Owner */}
                         <td className="px-5 py-4">
                           {apt.owner_full_name ? (
                             <div className="flex items-start justify-between gap-2 group">
@@ -1565,7 +1590,7 @@ export function AdminDashboard() {
                               <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                                 <button
                                   type="button"
-                                  title="Malik Bilgilerini Düzenle"
+                                  title={t.admin.apartments.editOwnerTitle}
                                   onClick={() => {
                                     setActiveAptForAction(apt);
                                     setResidentModalMode('owner');
@@ -1586,7 +1611,7 @@ export function AdminDashboard() {
                                 </button>
                                 <button
                                   type="button"
-                                  title="Maliki Değiştir (Farklı Malik Ata)"
+                                  title={t.admin.apartments.changeOwnerTitle}
                                   onClick={() => {
                                     setActiveAptForAction(apt);
                                     setResidentModalMode('owner');
@@ -1610,7 +1635,7 @@ export function AdminDashboard() {
                               className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold bg-indigo-50 px-2.5 py-1 rounded-lg"
                             >
                               <UserCheck className="w-3 h-3" />
-                              <span>Malik Ata</span>
+                              <span>{t.admin.apartments.assignOwnerBtn}</span>
                             </button>
                           )}
                         </td>
@@ -1628,7 +1653,7 @@ export function AdminDashboard() {
                               </div>
                               <button
                                 type="button"
-                                title="Kiracı Bilgilerini Düzenle"
+                                title={t.admin.apartments.editTenantTitle}
                                 onClick={() => {
                                   setActiveAptForAction(apt);
                                   setResidentModalMode('tenant');
@@ -1656,31 +1681,31 @@ export function AdminDashboard() {
                               className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-800 font-semibold bg-slate-100 px-2.5 py-1 rounded-lg"
                             >
                               <UserCheck className="w-3 h-3" />
-                              <span>Kiracı Ata</span>
+                              <span>{t.admin.apartments.assignTenantBtn}</span>
                             </button>
                           )}
                         </td>
 
-                        {/* Durum */}
+                        {/* Status */}
                         <td className="px-5 py-4">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {apt.tenant_user_id ? (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                Kiracılı
+                                {t.admin.apartments.statusTenant}
                               </span>
                             ) : apt.owner_user_id ? (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Malik İkametinde
+                                {t.admin.apartments.statusOwner}
                               </span>
                             ) : (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                Boş
+                                {t.admin.apartments.statusEmpty}
                               </span>
                             )}
                             {apt.is_due_exempt && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                                 <Shield className="w-3 h-3 text-amber-600" />
-                                <span>Aidattan Muaf</span>
+                                <span>{t.admin.apartments.statusExempt}</span>
                               </span>
                             )}
                           </div>
@@ -1704,8 +1729,8 @@ export function AdminDashboard() {
                               }`}
                               title={
                                 apt.is_due_exempt
-                                  ? 'Aidat Muafiyeti Aktif (Kaldırmak için tıklayın)'
-                                  : 'Yönetici / Aidattan Muaf Olarak İşaretle'
+                                  ? t.admin.apartments.exemptActiveTitle
+                                  : t.admin.apartments.exemptInactiveTitle
                               }
                             >
                               <Shield className="w-4 h-4" />
@@ -1718,7 +1743,7 @@ export function AdminDashboard() {
                                   setIsRemoveTenantModalOpen(true);
                                 }}
                                 className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                                title="Kiracıyı Çıkar / Borç Devri"
+                                title={t.admin.apartments.removeTenantTitle}
                               >
                                 <UserX className="w-4 h-4" />
                               </button>
@@ -1730,19 +1755,19 @@ export function AdminDashboard() {
                                 setIsHistoryModalOpen(true);
                               }}
                               className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors"
-                              title="Kiracı Geçmişi"
+                              title={t.admin.apartments.tenantHistoryTitle}
                             >
                               <History className="w-4 h-4" />
                             </button>
 
                             <button
                               onClick={() => {
-                                if (window.confirm(`${apt.door_number} nolu daireyi pasife almak istediğinize emin misiniz? Tüm geçmiş kayıtlar korunacaktır.`)) {
+                                if (window.confirm(fmt(t.admin.apartments.deleteConfirm, { door: apt.door_number }))) {
                                   softDeleteMutation.mutate(apt.id);
                                 }
                               }}
                               className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                              title="Daireyi Pasife Al (Sil)"
+                              title={t.admin.apartments.deleteTitle}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1762,27 +1787,27 @@ export function AdminDashboard() {
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Sitedeki Bloklar</h3>
-                <p className="text-xs text-slate-500">Daireleri gruplamak için A Blok, B Blok vb. tanımlayabilirsiniz</p>
+                <h3 className="font-bold text-slate-900 text-base">{t.admin.blocks.title}</h3>
+                <p className="text-xs text-slate-500">{t.admin.blocks.subtitle}</p>
               </div>
               <button
                 onClick={() => setIsBlockModalOpen(true)}
                 className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Yeni Blok Ekle</span>
+                <span>{t.admin.blocks.addBtn}</span>
               </button>
             </div>
 
             {isLoadingBlocks ? (
               <div className="text-center p-8 text-slate-400">
                 <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                <span>Bloklar yükleniyor...</span>
+                <span>{t.admin.blocks.loading}</span>
               </div>
             ) : blocks.length === 0 ? (
               <div className="text-center p-8 text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
                 <Layers className="w-8 h-8 mx-auto text-slate-400 mb-2" />
-                <p className="text-xs font-medium">Henüz bir blok tanımlanmadı (Müstakil veya tek bina)</p>
+                <p className="text-xs font-medium">{t.admin.blocks.empty}</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1796,12 +1821,12 @@ export function AdminDashboard() {
                     </div>
                     <button
                       onClick={() => {
-                        if (window.confirm(`${blk.name} bloğunu silmek istediğinize emin misiniz?`)) {
+                        if (window.confirm(fmt(t.admin.blocks.deleteConfirm, { name: blk.name }))) {
                           deleteBlockMutation.mutate(blk.id);
                         }
                       }}
                       className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                      title="Bloğu Sil"
+                      title={t.admin.blocks.deleteTitle}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1828,24 +1853,24 @@ export function AdminDashboard() {
               {/* Active Due */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-slate-500">Mevcut Aktif Aidat</span>
+                  <span className="text-xs font-semibold text-slate-500">{t.admin.dues.currentTitle}</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Aktif
+                    {t.admin.dues.activeBadge}
                   </span>
                 </div>
                 {dueSummary?.current_rate ? (
                   <div>
                     <span className="text-2xl font-black text-slate-900">
-                      ₺{dueSummary.current_rate.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                      ₺{dueSummary.current_rate.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                     </span>
                     <span className="text-[11px] text-slate-400 block mt-1">
-                      {dueSummary.current_rate.valid_from} tarihinden itibaren geçerli
+                      {fmt(t.admin.dues.validFrom, { date: dueSummary.current_rate.valid_from })}
                     </span>
                   </div>
                 ) : (
                   <div>
-                    <span className="text-sm font-semibold text-slate-400">Henüz aidat tanımlanmadı</span>
-                    <span className="text-[11px] text-slate-400 block mt-1">Lütfen aidat tutarı belirleyin</span>
+                    <span className="text-sm font-semibold text-slate-400">{t.admin.dues.noRateTitle}</span>
+                    <span className="text-[11px] text-slate-400 block mt-1">{t.admin.dues.noRateSub}</span>
                   </div>
                 )}
               </div>
@@ -1853,26 +1878,26 @@ export function AdminDashboard() {
               {/* Upcoming Due Plan */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-slate-500">Planlanan Aidat Değişikliği</span>
+                  <span className="text-xs font-semibold text-slate-500">{t.admin.dues.upcomingTitle}</span>
                   {dueSummary?.upcoming_rate && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                      Zamanlanmış
+                      {t.admin.dues.scheduledBadge}
                     </span>
                   )}
                 </div>
                 {dueSummary?.upcoming_rate ? (
                   <div>
                     <span className="text-2xl font-black text-blue-600">
-                      ₺{dueSummary.upcoming_rate.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                      ₺{dueSummary.upcoming_rate.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                     </span>
                     <span className="text-[11px] text-blue-500 block mt-1">
-                      {dueSummary.upcoming_rate.valid_from} tarihinden itibaren geçerli olacak
+                      {fmt(t.admin.dues.willBeValidFrom, { date: dueSummary.upcoming_rate.valid_from })}
                     </span>
                   </div>
                 ) : (
                   <div>
-                    <span className="text-sm font-semibold text-slate-400">İleri tarihli plan yok</span>
-                    <span className="text-[11px] text-slate-400 block mt-1">Gelecek ay için yeni tutar girilebilir</span>
+                    <span className="text-sm font-semibold text-slate-400">{t.admin.dues.noUpcomingTitle}</span>
+                    <span className="text-[11px] text-slate-400 block mt-1">{t.admin.dues.noUpcomingSub}</span>
                   </div>
                 )}
               </div>
@@ -1880,15 +1905,15 @@ export function AdminDashboard() {
               {/* Accrual Info */}
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                 <div>
-                  <span className="text-xs font-semibold text-slate-700 block mb-1">Otomatik Tahakkuk (Cron)</span>
+                  <span className="text-xs font-semibold text-slate-700 block mb-1">{t.admin.dues.cronTitle}</span>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
-                    Sistem her ayın 1'inde gece 00:00'da tüm aktif dairelere otomatik olarak aidat borcu yansıtır.
+                    {t.admin.dues.cronBody}
                   </p>
                 </div>
                 <div className="mt-3">
                   <button
                     onClick={() => {
-                      if (window.confirm('Bu ay için tüm dairelere aidat borcu yansıtılsın mı?')) {
+                      if (window.confirm(t.admin.dues.manualAccrueConfirm)) {
                         accrueMutation.mutate();
                       }
                     }}
@@ -1896,7 +1921,7 @@ export function AdminDashboard() {
                     className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                   >
                     <RotateCcw className={`w-3.5 h-3.5 ${accrueMutation.isPending ? 'animate-spin' : ''}`} />
-                    <span>Bu Ayı Manuel Tahakkuk Ettir</span>
+                    <span>{t.admin.dues.manualAccrueBtn}</span>
                   </button>
                 </div>
               </div>
@@ -1910,9 +1935,9 @@ export function AdminDashboard() {
                     <Shield className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-slate-900 text-sm">Yönetici Aidat Muafiyeti</h3>
+                    <h3 className="font-bold text-slate-900 text-sm">{t.admin.dues.exemptTitle}</h3>
                     <p className="text-xs text-slate-500">
-                      Aidattan muaf olarak işaretlenen dairelere (ör. Yönetici Dairesi) aylık aidat cronu veya manuel aidat tahakkuku çalıştığında aidat borcu yansıtılmaz.
+                      {t.admin.dues.exemptDesc}
                     </p>
                   </div>
                 </div>
@@ -1923,7 +1948,7 @@ export function AdminDashboard() {
                     onChange={(e) => setSelectedExemptAptId(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700"
                   >
-                    <option value="">Muaf tutulacak daireyi seçin...</option>
+                    <option value="">{t.admin.dues.exemptSelectPlaceholder}</option>
                     {apartments
                       .filter((a) => !a.is_due_exempt)
                       .map((apt) => (
@@ -1947,14 +1972,14 @@ export function AdminDashboard() {
                     }}
                     className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                   >
-                    Muafiyet Tanımla
+                    {t.admin.dues.exemptAddBtn}
                   </button>
                 </div>
               </div>
 
               {apartments.filter((a) => a.is_due_exempt).length === 0 ? (
                 <div className="text-xs text-slate-400 italic py-2">
-                  Şu anda bu sitede aidattan muaf tanımlı bir daire bulunmuyor (tüm aktif dairelere aidat yansıtılır).
+                  {t.admin.dues.exemptEmpty}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1971,10 +1996,10 @@ export function AdminDashboard() {
                           </div>
                           <div>
                             <span className="font-bold text-slate-900 text-xs block">
-                              {apt.block_name ? `${apt.block_name} - No: ${apt.door_number}` : `Daire No: ${apt.door_number}`}
+                              {apt.block_name ? `${apt.block_name} - No: ${apt.door_number}` : `No: ${apt.door_number}`}
                             </span>
                             <span className="text-[11px] text-amber-800 font-medium block">
-                              {apt.tenant_full_name || apt.owner_full_name || 'Sakin Atanmamış'}
+                              {apt.tenant_full_name || apt.owner_full_name || t.admin.dues.unassignedResident}
                             </span>
                           </div>
                         </div>
@@ -1986,7 +2011,7 @@ export function AdminDashboard() {
                           disabled={setDueExemptMutation.isPending}
                           className="text-[11px] font-semibold text-rose-600 hover:text-rose-800 bg-white hover:bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                         >
-                          Muafiyeti Kaldır
+                          {t.admin.dues.exemptRemoveBtn}
                         </button>
                       </div>
                     ))}
@@ -1998,45 +2023,45 @@ export function AdminDashboard() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-slate-100 flex items-center justify-between">
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">Aidat Değişim Geçmişi</h3>
-                  <p className="text-xs text-slate-500">Geçmiş aidat değişimleri ve yürürlüğe giriş tarihleri</p>
+                  <h3 className="font-bold text-slate-900 text-base">{t.admin.dues.historyTitle}</h3>
+                  <p className="text-xs text-slate-500">{t.admin.dues.historySub}</p>
                 </div>
               </div>
 
               {isLoadingDues ? (
                 <div className="text-center p-8 text-slate-400">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                  <span>Aidat geçmişi yükleniyor...</span>
+                  <span>{t.admin.dues.historyLoading}</span>
                 </div>
               ) : !dueSummary?.history || dueSummary.history.length === 0 ? (
                 <div className="text-center p-8 text-slate-400">
                   <Receipt className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <span>Henüz bir aidat tutarı kaydı bulunmuyor.</span>
+                  <span>{t.admin.dues.historyEmpty}</span>
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/75 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                      <th className="px-5 py-3">Aidat Tutarı</th>
-                      <th className="px-5 py-3">Geçerlilik Başlangıcı</th>
-                      <th className="px-5 py-3">Belirleyen Yetkili</th>
-                      <th className="px-5 py-3">Kayıt Tarihi</th>
+                      <th className="px-5 py-3">{t.admin.dues.thAmount}</th>
+                      <th className="px-5 py-3">{t.admin.dues.thValidFrom}</th>
+                      <th className="px-5 py-3">{t.admin.dues.thCreatedBy}</th>
+                      <th className="px-5 py-3">{t.admin.dues.thCreatedAt}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {dueSummary.history.map((item) => (
                       <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
                         <td className="px-5 py-4 font-bold text-slate-900 text-sm">
-                          ₺{item.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                          ₺{item.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                         </td>
                         <td className="px-5 py-4">
                           <span className="font-semibold text-slate-800">{item.valid_from}</span>
                         </td>
                         <td className="px-5 py-4 text-slate-600">
-                          {item.created_by_name || 'Yönetici'}
+                          {item.created_by_name || t.admin.dues.defaultCreator}
                         </td>
                         <td className="px-5 py-4 text-slate-400">
-                          {new Date(item.created_at).toLocaleDateString('tr-TR')}
+                          {new Date(item.created_at).toLocaleDateString(locale)}
                         </td>
                       </tr>
                     ))}
@@ -2053,37 +2078,46 @@ export function AdminDashboard() {
             {/* Debt Summary Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Tahakkuk</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.debts.statTotal}</span>
                 <span className="text-2xl font-bold text-slate-900">
-                  ₺{debtData?.stats ? debtData.stats.total_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{debtData?.stats ? debtData.stats.total_amount.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">{debtData?.stats?.total_count || 0} toplam borç kaydı</span>
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  {fmt(t.admin.debts.statTotalSub, { count: debtData?.stats?.total_count || 0 })}
+                </span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Tahsil Edilen Tutar</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.debts.statCollected}</span>
                 <span className="text-2xl font-bold text-emerald-600">
-                  ₺{debtData?.stats ? debtData.stats.total_paid.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{debtData?.stats ? debtData.stats.total_paid.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">{debtData?.stats?.paid_count || 0} tamamen ödendi</span>
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  {fmt(t.admin.debts.statCollectedSub, { count: debtData?.stats?.paid_count || 0 })}
+                </span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Kalan Açık Bakiye</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.debts.statRemaining}</span>
                 <span className="text-2xl font-bold text-rose-600">
-                  ₺{debtData?.stats ? debtData.stats.total_remaining.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{debtData?.stats ? debtData.stats.total_remaining.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">{debtData?.stats?.open_count || 0} açık, {debtData?.stats?.partial_count || 0} kısmi</span>
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  {fmt(t.admin.debts.statRemainingSub, {
+                    open: debtData?.stats?.open_count || 0,
+                    partial: debtData?.stats?.partial_count || 0,
+                  })}
+                </span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Tahsilat Oranı</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.debts.statRate}</span>
                 <span className="text-2xl font-bold text-indigo-600">
                   {debtData?.stats && debtData.stats.total_amount > 0
                     ? `%${Math.round((debtData.stats.total_paid / debtData.stats.total_amount) * 100)}`
                     : '%0'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Ödenen / Toplam borç</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.debts.statRateSub}</span>
               </div>
             </div>
 
@@ -2091,16 +2125,16 @@ export function AdminDashboard() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-3">
-                  {/* Durum Filtresi */}
+                  {/* Status Filter */}
                   <select
                     value={debtStatusFilter}
                     onChange={(e) => setDebtStatusFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                   >
-                    <option value="all">Tüm Durumlar</option>
-                    <option value="open">Açık (Ödenmedi)</option>
-                    <option value="partial">Kısmi Ödendi</option>
-                    <option value="paid">Tamamen Ödendi</option>
+                    <option value="all">{t.admin.debts.filterAllStatuses}</option>
+                    <option value="open">{t.admin.debts.filterOpen}</option>
+                    <option value="partial">{t.admin.debts.filterPartial}</option>
+                    <option value="paid">{t.admin.debts.filterPaid}</option>
                   </select>
 
                   {/* Type Filter */}
@@ -2109,12 +2143,12 @@ export function AdminDashboard() {
                     onChange={(e) => setDebtTypeFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                   >
-                    <option value="all">Tüm Borç Türleri</option>
-                    <option value="monthly_due">Aylık Aidat</option>
-                    <option value="utility">Sayaç / Fatura</option>
-                    <option value="fixture">Demirbaş Gideri</option>
-                    <option value="investment">Ekstra Yatırım</option>
-                    <option value="other">Diğer</option>
+                    <option value="all">{t.admin.debts.filterAllTypes}</option>
+                    <option value="monthly_due">{t.admin.debts.filterMonthlyDue}</option>
+                    <option value="utility">{t.admin.debts.filterUtility}</option>
+                    <option value="fixture">{t.admin.debts.filterFixture}</option>
+                    <option value="investment">{t.admin.debts.filterInvestment}</option>
+                    <option value="other">{t.admin.debts.filterOther}</option>
                   </select>
 
                   {/* Apartment Filter */}
@@ -2123,7 +2157,7 @@ export function AdminDashboard() {
                     onChange={(e) => setDebtAptFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium max-w-[200px]"
                   >
-                    <option value="all">Tüm Daireler</option>
+                    <option value="all">{t.admin.debts.filterAllApts}</option>
                     {apartments.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.block_name ? `${a.block_name} ` : ''}No: {a.door_number}
@@ -2133,34 +2167,34 @@ export function AdminDashboard() {
                 </div>
 
                 <span className="text-xs text-slate-500 font-medium">
-                  Toplam {debtData?.debts?.length || 0} borç listelendi
+                  {fmt(t.admin.debts.listedCount, { count: debtData?.debts?.length || 0 })}
                 </span>
               </div>
 
               {isLoadingDebts ? (
                 <div className="text-center p-8 text-slate-400">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                  <span>Borç kayıtları yükleniyor...</span>
+                  <span>{t.admin.debts.loading}</span>
                 </div>
               ) : !debtData?.debts || debtData.debts.length === 0 ? (
                 <div className="text-center p-8 text-slate-400">
                   <BadgeDollarSign className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <span>Seçili kriterlere uygun borç kaydı bulunamadı.</span>
+                  <span>{t.admin.debts.empty}</span>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/75 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                        <th className="px-4 py-3">Daire</th>
-                        <th className="px-4 py-3">Borçlu (Muhatap)</th>
-                        <th className="px-4 py-3">Tür</th>
-                        <th className="px-4 py-3">Dönem / Açıklama</th>
-                        <th className="px-4 py-3">Toplam Tutar</th>
-                        <th className="px-4 py-3">Ödenen</th>
-                        <th className="px-4 py-3">Kalan Bakiye</th>
-                        <th className="px-4 py-3">Durum</th>
-                        <th className="px-4 py-3 text-right">İşlemler</th>
+                        <th className="px-4 py-3">{t.admin.debts.thApt}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thDebtor}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thType}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thPeriodDesc}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thAmount}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thPaid}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thRemaining}</th>
+                        <th className="px-4 py-3">{t.admin.debts.thStatus}</th>
+                        <th className="px-4 py-3 text-right">{t.admin.debts.thActions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2180,27 +2214,27 @@ export function AdminDashboard() {
                           <td className="px-4 py-3.5">
                             {debt.type === 'monthly_due' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                Aylık Aidat
+                                {t.admin.debts.badgeMonthlyDue}
                               </span>
                             )}
                             {debt.type === 'utility' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
-                                Sayaç / Fatura
+                                {t.admin.debts.badgeUtility}
                               </span>
                             )}
                             {debt.type === 'fixture' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                Demirbaş
+                                {t.admin.debts.badgeFixture}
                               </span>
                             )}
                             {debt.type === 'investment' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                                Yatırım
+                                {t.admin.debts.badgeInvestment}
                               </span>
                             )}
                             {debt.type === 'other' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                Diğer
+                                {t.admin.debts.badgeOther}
                               </span>
                             )}
                           </td>
@@ -2213,15 +2247,15 @@ export function AdminDashboard() {
                             </span>
                           </td>
                           <td className="px-4 py-3.5 font-bold text-slate-900">
-                            ₺{debt.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                            ₺{debt.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="flex items-center justify-between text-xs mb-1">
                               <span className="font-semibold text-emerald-600">
-                                ₺{debt.paid_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                                ₺{debt.paid_amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                               </span>
                               <span className="text-[10px] text-slate-400">
-                                / ₺{debt.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                                / ₺{debt.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                               </span>
                             </div>
                             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
@@ -2234,22 +2268,22 @@ export function AdminDashboard() {
                             </div>
                           </td>
                           <td className="px-4 py-3.5 font-bold text-rose-600">
-                            ₺{debt.remaining.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                            ₺{debt.remaining.toLocaleString(locale, { minimumFractionDigits: 2 })}
                           </td>
                           <td className="px-4 py-3.5">
                             {debt.status === 'paid' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Ödendi
+                                {t.admin.debts.statusPaid}
                               </span>
                             )}
                             {debt.status === 'partial' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                Kısmi
+                                {t.admin.debts.statusPartial}
                               </span>
                             )}
                             {debt.status === 'open' && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                Açık
+                                {t.admin.debts.statusOpen}
                               </span>
                             )}
                           </td>
@@ -2269,10 +2303,10 @@ export function AdminDashboard() {
                                     setIsPaymentModalOpen(true);
                                   }}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
-                                  title="Tahsilat / Ödeme Girişi"
+                                  title={t.admin.debts.collectTitle}
                                 >
                                   <CreditCard className="w-3.5 h-3.5" />
-                                  <span>Ödeme Al</span>
+                                  <span>{t.admin.debts.collectBtn}</span>
                                 </button>
                               )}
 
@@ -2283,7 +2317,7 @@ export function AdminDashboard() {
                                     setIsDebtPaymentHistoryModalOpen(true);
                                   }}
                                   className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                                  title="Ödeme Geçmişi"
+                                  title={t.admin.debts.historyTitle}
                                 >
                                   <History className="w-4 h-4" />
                                 </button>
@@ -2294,7 +2328,11 @@ export function AdminDashboard() {
                                   onClick={() => {
                                     if (
                                       window.confirm(
-                                        `Daire ${debt.door_number} için tanımlanan "${debt.description || 'Borç'}" kaydını (₺${debt.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}) silmek istediğinize emin misiniz?`
+                                        fmt(t.admin.debts.deleteConfirm, {
+                                          door: debt.door_number,
+                                          desc: debt.description || t.admin.debts.defaultDebtDesc,
+                                          amount: debt.amount.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                                        })
                                       )
                                     ) {
                                       deleteDebtMutation.mutate(debt.id);
@@ -2302,7 +2340,7 @@ export function AdminDashboard() {
                                   }}
                                   disabled={deleteDebtMutation.isPending}
                                   className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                                  title="Borcu Sil"
+                                  title={t.admin.debts.deleteTitle}
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -2319,41 +2357,43 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {/* Tab 5: Tahsilatlar */}
+        {/* Tab 5: Collections / Payments */}
         {activeTab === 'payments' && (
           <div className="space-y-6">
             {/* Financial Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Tahsilat</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.payments.statTotal}</span>
                 <span className="text-2xl font-bold text-emerald-600">
-                  ₺{paymentStats ? paymentStats.total_collected.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{paymentStats ? paymentStats.total_collected.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">{paymentStats?.total_count || 0} adet tahsilat işlemi</span>
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  {fmt(t.admin.payments.statTotalSub, { count: paymentStats?.total_count || 0 })}
+                </span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Nakit Tahsilat</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.payments.statCash}</span>
                 <span className="text-2xl font-bold text-slate-900">
-                  ₺{paymentStats ? paymentStats.cash_total.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{paymentStats ? paymentStats.cash_total.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Elden teslim alınan</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.payments.statCashSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Banka / Havale / EFT</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.payments.statTransfer}</span>
                 <span className="text-2xl font-bold text-blue-600">
-                  ₺{paymentStats ? paymentStats.transfer_total.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{paymentStats ? paymentStats.transfer_total.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Hesaba gelen ödemeler</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.payments.statTransferSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam İşlem Adedi</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.payments.statCount}</span>
                 <span className="text-2xl font-bold text-indigo-600">
                   {paymentStats?.total_count || 0}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Kayıtlı makbuz/işlem</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.payments.statCountSub}</span>
               </div>
             </div>
 
@@ -2367,9 +2407,9 @@ export function AdminDashboard() {
                     onChange={(e) => setPaymentMethodFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                   >
-                    <option value="all">Tüm Yöntemler</option>
-                    <option value="cash">Nakit</option>
-                    <option value="transfer">Banka Havalesi / EFT</option>
+                    <option value="all">{t.admin.payments.filterAllMethods}</option>
+                    <option value="cash">{t.admin.payments.filterCash}</option>
+                    <option value="transfer">{t.admin.payments.filterTransfer}</option>
                   </select>
 
                   {/* Apartment Filter */}
@@ -2378,7 +2418,7 @@ export function AdminDashboard() {
                     onChange={(e) => setPaymentAptFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium max-w-[200px]"
                   >
-                    <option value="all">Tüm Daireler</option>
+                    <option value="all">{t.admin.payments.filterAllApts}</option>
                     {apartments.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.block_name ? `${a.block_name} ` : ''}No: {a.door_number}
@@ -2386,9 +2426,9 @@ export function AdminDashboard() {
                     ))}
                   </select>
 
-                  {/* Tarih Filtreleri */}
+                  {/* Date Filters */}
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400 font-medium">Başlangıç:</span>
+                    <span className="text-[11px] text-slate-400 font-medium">{t.admin.payments.filterStart}</span>
                     <input
                       type="date"
                       value={paymentStartDate}
@@ -2398,7 +2438,7 @@ export function AdminDashboard() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400 font-medium">Bitiş:</span>
+                    <span className="text-[11px] text-slate-400 font-medium">{t.admin.payments.filterEnd}</span>
                     <input
                       type="date"
                       value={paymentEndDate}
@@ -2417,40 +2457,40 @@ export function AdminDashboard() {
                       }}
                       className="text-xs text-rose-600 hover:text-rose-700 font-medium underline cursor-pointer"
                     >
-                      Filtreleri Temizle
+                      {t.admin.actions.clearFilters}
                     </button>
                   )}
                 </div>
 
                 <span className="text-xs text-slate-500 font-medium">
-                  Toplam {payments.length} tahsilat kaydı
+                  {fmt(t.admin.payments.listedCount, { count: payments.length })}
                 </span>
               </div>
 
               {isLoadingPayments ? (
                 <div className="text-center p-8 text-slate-400">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                  <span>Tahsilat kayıtları yükleniyor...</span>
+                  <span>{t.admin.payments.loading}</span>
                 </div>
               ) : payments.length === 0 ? (
                 <div className="text-center p-8 text-slate-400">
                   <CreditCard className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <span>Kayıtlı tahsilat bulunamadı.</span>
+                  <span>{t.admin.payments.empty}</span>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/75 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                        <th className="px-4 py-3">Ödeme Tarihi</th>
-                        <th className="px-4 py-3">Daire</th>
-                        <th className="px-4 py-3">Ödeyen (Borçlu)</th>
-                        <th className="px-4 py-3">Borç Türü & Dönem</th>
-                        <th className="px-4 py-3">Tutar</th>
-                        <th className="px-4 py-3">Yöntem</th>
-                        <th className="px-4 py-3">Not / Açıklama</th>
-                        <th className="px-4 py-3">Kaydeden</th>
-                        <th className="px-4 py-3 text-right">İşlemler</th>
+                        <th className="px-4 py-3">{t.admin.payments.thDate}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thApt}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thDebtor}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thTypePeriod}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thAmount}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thMethod}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thNotes}</th>
+                        <th className="px-4 py-3">{t.admin.payments.thRecordedBy}</th>
+                        <th className="px-4 py-3 text-right">{t.admin.payments.thActions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2477,27 +2517,39 @@ export function AdminDashboard() {
                             <div className="flex items-center gap-1.5">
                               {p.debt_type === 'monthly_due' && (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                  Aidat {formatPeriodMonthYear(p.debt_due_month, p.debt_description) ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description)})` : ''}
+                                  {t.admin.payments.badgeDue}{' '}
+                                  {formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)
+                                    ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)})`
+                                    : ''}
                                 </span>
                               )}
                               {p.debt_type === 'utility' && (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
-                                  Sayaç / Fatura {formatPeriodMonthYear(p.debt_due_month, p.debt_description) ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description)})` : ''}
+                                  {t.admin.payments.badgeUtility}{' '}
+                                  {formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)
+                                    ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)})`
+                                    : ''}
                                 </span>
                               )}
                               {p.debt_type === 'fixture' && (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                  Demirbaş {formatPeriodMonthYear(p.debt_due_month, p.debt_description) ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description)})` : ''}
+                                  {t.admin.payments.badgeFixture}{' '}
+                                  {formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)
+                                    ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)})`
+                                    : ''}
                                 </span>
                               )}
                               {p.debt_type === 'investment' && (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                                  Yatırım {formatPeriodMonthYear(p.debt_due_month, p.debt_description) ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description)})` : ''}
+                                  {t.admin.payments.badgeInvestment}{' '}
+                                  {formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)
+                                    ? `(${formatPeriodMonthYear(p.debt_due_month, p.debt_description, language)})`
+                                    : ''}
                                 </span>
                               )}
                               {p.debt_type === 'other' && (
                                 <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                  Diğer
+                                  {t.admin.payments.badgeOther}
                                 </span>
                               )}
                             </div>
@@ -2508,18 +2560,18 @@ export function AdminDashboard() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 font-bold text-emerald-600 text-sm">
-                            ₺{p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                            ₺{p.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                           </td>
                           <td className="px-4 py-3.5">
                             {p.payment_method === 'cash' ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 <Banknote className="w-3 h-3" />
-                                Nakit
+                                {t.admin.payments.methodCash}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                 <CreditCard className="w-3 h-3" />
-                                Havale / EFT
+                                {t.admin.payments.methodTransfer}
                               </span>
                             )}
                           </td>
@@ -2534,7 +2586,9 @@ export function AdminDashboard() {
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `₺${p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} tutarındaki bu ödeme kaydını silmek istediğinize emin misiniz? İlgili borcun açık bakiyesi artacaktır.`
+                                    fmt(t.admin.payments.deleteConfirm, {
+                                      amount: p.amount.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                                    })
                                   )
                                 ) {
                                   deletePaymentMutation.mutate(p.id);
@@ -2542,7 +2596,7 @@ export function AdminDashboard() {
                               }}
                               disabled={deletePaymentMutation.isPending}
                               className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Ödemeyi İptal Et / Sil"
+                              title={t.admin.payments.deleteTitle}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -2557,42 +2611,42 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {/* Tab 6: Masraflar */}
+        {/* Tab 6: Expenses */}
         {activeTab === 'expenses' && (
           <div className="space-y-6">
             {/* Financial Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-slate-500">Toplam Masraf</span>
+                  <span className="text-xs font-semibold text-slate-500">{t.admin.expenses.statTotal}</span>
                   <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
                     <TrendingDown className="w-4 h-4" />
                   </div>
                 </div>
                 <span className="text-2xl font-bold text-rose-600">
-                  ₺{expenseData?.stats ? expenseData.stats.total_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{expenseData?.stats ? expenseData.stats.total_amount.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
                 <span className="text-[11px] text-slate-400 block mt-1">
-                  {expenseData?.stats?.total_count || 0} adet harcama kaydı
+                  {fmt(t.admin.expenses.statTotalSub, { count: expenseData?.stats?.total_count || 0 })}
                 </span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-slate-500">Bu Ayki Masraf</span>
+                  <span className="text-xs font-semibold text-slate-500">{t.admin.expenses.statThisMonth}</span>
                   <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
                     <Calendar className="w-4 h-4" />
                   </div>
                 </div>
                 <span className="text-2xl font-bold text-amber-600">
-                  ₺{expenseData?.stats ? expenseData.stats.this_month_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                  ₺{expenseData?.stats ? expenseData.stats.this_month_amount.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Bu ay yapılan harcamalar</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.expenses.statThisMonthSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-slate-500">Toplam Harcama Adedi</span>
+                  <span className="text-xs font-semibold text-slate-500">{t.admin.expenses.statCount}</span>
                   <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700">
                     <FileText className="w-4 h-4" />
                   </div>
@@ -2600,12 +2654,12 @@ export function AdminDashboard() {
                 <span className="text-2xl font-bold text-slate-900">
                   {expenseData?.stats?.total_count || 0}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Sistemdeki tüm masraflar</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.expenses.statCountSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-semibold text-slate-500">Kategori Çeşidi</span>
+                  <span className="text-xs font-semibold text-slate-500">{t.admin.expenses.statCategories}</span>
                   <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
                     <Tag className="w-4 h-4" />
                   </div>
@@ -2613,7 +2667,7 @@ export function AdminDashboard() {
                 <span className="text-2xl font-bold text-blue-600">
                   {expenseCategories.length}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Aktif masraf kategorisi</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.expenses.statCategoriesSub}</span>
               </div>
             </div>
 
@@ -2621,23 +2675,23 @@ export function AdminDashboard() {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
                 <div className="flex flex-wrap items-center gap-3">
-                  {/* Kategori Filtresi */}
+                  {/* Category Filter */}
                   <select
                     value={expenseCatFilter}
                     onChange={(e) => setExpenseCatFilter(e.target.value)}
                     className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                   >
-                    <option value="all">Tüm Kategoriler</option>
+                    <option value="all">{t.admin.expenses.filterAllCategories}</option>
                     {allExpenseCategories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} {!c.is_active ? '(Pasif)' : ''}
+                        {c.name} {!c.is_active ? t.admin.expenses.inactiveTag : ''}
                       </option>
                     ))}
                   </select>
 
-                  {/* Tarih Filtreleri */}
+                  {/* Date Filters */}
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400 font-medium">Başlangıç:</span>
+                    <span className="text-[11px] text-slate-400 font-medium">{t.admin.expenses.filterStart}</span>
                     <input
                       type="date"
                       value={expenseStartDate}
@@ -2647,7 +2701,7 @@ export function AdminDashboard() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400 font-medium">Bitiş:</span>
+                    <span className="text-[11px] text-slate-400 font-medium">{t.admin.expenses.filterEnd}</span>
                     <input
                       type="date"
                       value={expenseEndDate}
@@ -2665,39 +2719,39 @@ export function AdminDashboard() {
                       }}
                       className="text-xs text-rose-600 hover:text-rose-700 font-medium underline cursor-pointer"
                     >
-                      Filtreleri Temizle
+                      {t.admin.actions.clearFilters}
                     </button>
                   )}
                 </div>
 
                 <span className="text-xs text-slate-500 font-medium">
-                  Toplam {expenseData?.expenses?.length || 0} masraf kaydı
+                  {fmt(t.admin.expenses.listedCount, { count: expenseData?.expenses?.length || 0 })}
                 </span>
               </div>
 
               {isLoadingExpenses ? (
                 <div className="text-center p-8 text-slate-400">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                  <span>Masraf kayıtları yükleniyor...</span>
+                  <span>{t.admin.expenses.loading}</span>
                 </div>
               ) : !expenseData?.expenses || expenseData.expenses.length === 0 ? (
                 <div className="text-center p-8 text-slate-400">
                   <TrendingDown className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <span>Kayıtlı masraf bulunamadı.</span>
+                  <span>{t.admin.expenses.empty}</span>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/75 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                        <th className="px-4 py-3">Harcama Tarihi</th>
-                        <th className="px-4 py-3">Kategori</th>
-                        <th className="px-4 py-3">Açıklama</th>
-                        <th className="px-4 py-3">Fiş / Makbuz No</th>
-                        <th className="px-4 py-3 text-center">Fatura Belgesi</th>
-                        <th className="px-4 py-3">Tutar</th>
-                        <th className="px-4 py-3">Kaydeden</th>
-                        <th className="px-4 py-3 text-right">İşlemler</th>
+                        <th className="px-4 py-3">{t.admin.expenses.thDate}</th>
+                        <th className="px-4 py-3">{t.admin.expenses.thCategory}</th>
+                        <th className="px-4 py-3">{t.admin.expenses.thDesc}</th>
+                        <th className="px-4 py-3">{t.admin.expenses.thReceipt}</th>
+                        <th className="px-4 py-3 text-center">{t.admin.expenses.thInvoice}</th>
+                        <th className="px-4 py-3">{t.admin.expenses.thAmount}</th>
+                        <th className="px-4 py-3">{t.admin.expenses.thRecordedBy}</th>
+                        <th className="px-4 py-3 text-right">{t.admin.expenses.thActions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2734,10 +2788,14 @@ export function AdminDashboard() {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/60 font-semibold text-xs transition-colors cursor-pointer"
-                                title={exp.invoice_file_name || 'Faturayı Görüntüle'}
+                                title={exp.invoice_file_name || t.admin.expenses.viewInvoiceTitle}
                               >
                                 <FileText className="w-3.5 h-3.5" />
-                                <span>{exp.invoice_file_name?.toLowerCase().endsWith('.pdf') ? 'PDF Fatura' : 'JPEG Fatura'}</span>
+                                <span>
+                                  {exp.invoice_file_name?.toLowerCase().endsWith('.pdf')
+                                    ? t.admin.expenses.pdfInvoice
+                                    : t.admin.expenses.imageInvoice}
+                                </span>
                                 <ExternalLink className="w-3 h-3 opacity-60" />
                               </a>
                             ) : (
@@ -2745,17 +2803,20 @@ export function AdminDashboard() {
                             )}
                           </td>
                           <td className="px-4 py-3.5 font-bold text-rose-600 text-sm whitespace-nowrap">
-                            -₺{exp.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                            -₺{exp.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                           </td>
                           <td className="px-4 py-3.5 text-slate-500 whitespace-nowrap">
-                            {exp.recorded_by_name || 'Yönetici'}
+                            {exp.recorded_by_name || t.admin.expenses.defaultRecorder}
                           </td>
                           <td className="px-4 py-3.5 text-right whitespace-nowrap">
                             <button
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `₺${exp.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} tutarındaki "${exp.description}" masraf kaydını silmek istediğinize emin misiniz?`
+                                    fmt(t.admin.expenses.deleteConfirm, {
+                                      amount: exp.amount.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                                      desc: exp.description || '',
+                                    })
                                   )
                                 ) {
                                   deleteExpenseMutation.mutate(exp.id);
@@ -2763,7 +2824,7 @@ export function AdminDashboard() {
                               }}
                               disabled={deleteExpenseMutation.isPending}
                               className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Masrafı Sil"
+                              title={t.admin.expenses.deleteTitle}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -2784,32 +2845,32 @@ export function AdminDashboard() {
             {isLoadingTreasury ? (
               <div className="text-center p-12 bg-white rounded-2xl border border-slate-200 shadow-xs text-slate-400">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-blue-600" />
-                <span>Kasa ve finansal veriler yükleniyor...</span>
+                <span>{t.admin.treasury.loading}</span>
               </div>
             ) : (
               <>
                 {/* Treasury Status Metrics */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {/* Net Bakiye */}
+                  {/* Net Balance */}
                   <div className={`p-6 rounded-2xl border shadow-xs ${
                     (treasuryData?.net_balance ?? 0) >= 0 
                       ? 'bg-emerald-500 text-white border-emerald-600' 
                       : 'bg-rose-600 text-white border-rose-700'
                   }`}>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider opacity-90">Net Kasa Bakiyesi</span>
+                      <span className="text-xs font-semibold uppercase tracking-wider opacity-90">{t.admin.treasury.netBalance}</span>
                       <div className="p-2 rounded-xl bg-white/20 backdrop-blur-xs">
                         <Wallet className="w-5 h-5 text-white" />
                       </div>
                     </div>
                     <div className="text-3xl font-extrabold tracking-tight">
-                      ₺{treasuryData ? treasuryData.net_balance.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                      ₺{treasuryData ? treasuryData.net_balance.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                     </div>
                     <div className="mt-3 pt-3 border-t border-white/20 text-xs flex items-center justify-between opacity-95">
-                      <span>Bu Ayki Net Değişim:</span>
+                      <span>{t.admin.treasury.thisMonthNet}</span>
                       <span className="font-bold font-mono">
                         {(treasuryData?.this_month_net ?? 0) >= 0 ? '+' : ''}₺
-                        {treasuryData ? treasuryData.this_month_net.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                        {treasuryData ? treasuryData.this_month_net.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                       </span>
                     </div>
                   </div>
@@ -2817,16 +2878,16 @@ export function AdminDashboard() {
                   {/* Opening / Carried-Over Balance */}
                   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Açılış / Devir Bakiyesi</span>
+                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{t.admin.treasury.initialBalance}</span>
                       <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
                         <Landmark className="w-5 h-5" />
                       </div>
                     </div>
                     <div className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                      ₺{treasuryData ? treasuryData.initial_balance.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                      ₺{treasuryData ? treasuryData.initial_balance.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                     </div>
                     <div className="mt-3 pt-3 border-t border-slate-100 text-xs flex items-center justify-between text-slate-500">
-                      <span>Başlangıç Durumu:</span>
+                      <span>{t.admin.treasury.initialStatusLabel}</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -2837,26 +2898,26 @@ export function AdminDashboard() {
                         className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-semibold cursor-pointer"
                       >
                         <Pencil className="w-3 h-3" />
-                        <span>Düzenle</span>
+                        <span>{t.common.edit}</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Toplam Gelir */}
+                  {/* Total Income */}
                   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Toplam Gelir (Tahsilat)</span>
+                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{t.admin.treasury.totalIncome}</span>
                       <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
                         <TrendingUp className="w-5 h-5" />
                       </div>
                     </div>
                     <div className="text-3xl font-extrabold text-emerald-600 tracking-tight">
-                      ₺{treasuryData ? treasuryData.total_income.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                      ₺{treasuryData ? treasuryData.total_income.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                     </div>
                     <div className="mt-3 pt-3 border-t border-slate-100 text-xs flex items-center justify-between text-slate-500">
-                      <span>Bu Ay Tahsil Edilen:</span>
+                      <span>{t.admin.treasury.thisMonthIncome}</span>
                       <span className="font-bold text-emerald-600 font-mono">
-                        +₺{treasuryData ? treasuryData.this_month_income.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                        +₺{treasuryData ? treasuryData.this_month_income.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                       </span>
                     </div>
                   </div>
@@ -2864,18 +2925,18 @@ export function AdminDashboard() {
                   {/* Total Expense */}
                   <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Toplam Gider (Masraf)</span>
+                      <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{t.admin.treasury.totalExpense}</span>
                       <div className="p-2 rounded-xl bg-rose-50 text-rose-600">
                         <TrendingDown className="w-5 h-5" />
                       </div>
                     </div>
                     <div className="text-3xl font-extrabold text-rose-600 tracking-tight">
-                      ₺{treasuryData ? treasuryData.total_expense.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                      ₺{treasuryData ? treasuryData.total_expense.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                     </div>
                     <div className="mt-3 pt-3 border-t border-slate-100 text-xs flex items-center justify-between text-slate-500">
-                      <span>Bu Ay Harcanan:</span>
+                      <span>{t.admin.treasury.thisMonthExpense}</span>
                       <span className="font-bold text-rose-600 font-mono">
-                        -₺{treasuryData ? treasuryData.this_month_expense.toLocaleString('tr-TR', { minimumFractionDigits: 2 }) : '0,00'}
+                        -₺{treasuryData ? treasuryData.this_month_expense.toLocaleString(locale, { minimumFractionDigits: 2 }) : '0.00'}
                       </span>
                     </div>
                   </div>
@@ -2888,13 +2949,13 @@ export function AdminDashboard() {
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
                     <Tag className="w-4 h-4 text-blue-600" />
-                    <h4 className="font-bold text-slate-900 text-sm">Giderlerin Kategori Dağılımı</h4>
+                    <h4 className="font-bold text-slate-900 text-sm">{t.admin.treasury.categoryTitle}</h4>
                   </div>
                 </div>
 
                 {!treasuryData?.category_breakdown || treasuryData.category_breakdown.length === 0 ? (
                   <div className="text-center py-8 text-slate-400 text-xs">
-                    Henüz kategorize edilmiş gider kaydı yok.
+                    {t.admin.treasury.noCategories}
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -2904,7 +2965,7 @@ export function AdminDashboard() {
                           <span className="font-semibold text-slate-700">{cat.category_name}</span>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-slate-900 font-mono">
-                              ₺{cat.total_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                              ₺{cat.total_amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                             </span>
                             <span className="text-[11px] text-slate-400 font-mono w-10 text-right">
                               %{cat.percentage.toFixed(1)}
@@ -2928,24 +2989,24 @@ export function AdminDashboard() {
                 <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
                     <History className="w-4 h-4 text-indigo-600" />
-                    <h4 className="font-bold text-slate-900 text-sm">Aylık Nakit Akışı</h4>
+                    <h4 className="font-bold text-slate-900 text-sm">{t.admin.treasury.monthlyTitle}</h4>
                   </div>
-                  <span className="text-xs text-slate-400">Son 12 ayın gelir / gider dengesi</span>
+                  <span className="text-xs text-slate-400">{t.admin.treasury.monthlyHint}</span>
                 </div>
 
                 {!treasuryData?.monthly_flow || treasuryData.monthly_flow.length === 0 ? (
                   <div className="text-center py-8 text-slate-400 text-xs">
-                    Aylık nakit akışı verisi bulunamadı.
+                    {t.admin.treasury.noMonthly}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-slate-100 bg-slate-50/75 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                          <th className="px-4 py-2.5">Dönem (Ay)</th>
-                          <th className="px-4 py-2.5">Gelir (Tahsilat)</th>
-                          <th className="px-4 py-2.5">Gider (Masraf)</th>
-                          <th className="px-4 py-2.5 text-right">Net Bakiye</th>
+                          <th className="px-4 py-2.5">{t.admin.treasury.thPeriod}</th>
+                          <th className="px-4 py-2.5">{t.admin.treasury.thIncome}</th>
+                          <th className="px-4 py-2.5">{t.admin.treasury.thExpense}</th>
+                          <th className="px-4 py-2.5 text-right">{t.admin.treasury.thNet}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -2958,10 +3019,10 @@ export function AdminDashboard() {
                               </span>
                             </td>
                             <td className="px-4 py-3 font-bold text-emerald-600">
-                              +₺{m.income.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                              +₺{m.income.toLocaleString(locale, { minimumFractionDigits: 2 })}
                             </td>
                             <td className="px-4 py-3 font-bold text-rose-600">
-                              -₺{m.expense.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                              -₺{m.expense.toLocaleString(locale, { minimumFractionDigits: 2 })}
                             </td>
                             <td className="px-4 py-3 font-extrabold text-right">
                               <span
@@ -2972,7 +3033,7 @@ export function AdminDashboard() {
                                 }`}
                               >
                                 {m.net >= 0 ? '+' : ''}₺
-                                {m.net.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                                {m.net.toLocaleString(locale, { minimumFractionDigits: 2 })}
                               </span>
                             </td>
                           </tr>
@@ -2996,41 +3057,41 @@ export function AdminDashboard() {
             {/* Metric Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Dağıtılan Faturalar</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.meters.statTotal}</span>
                 <span className="text-2xl font-bold text-slate-900 font-mono">
-                  ₺{meterTotalBilled.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  ₺{meterTotalBilled.toLocaleString(locale, { minimumFractionDigits: 2 })}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Tüm sayaç faturaları toplamı</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.meters.statTotalSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Bu Ayki Sayaç Faturaları</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.meters.statThisMonth}</span>
                 <span className="text-2xl font-bold text-blue-600 font-mono">
-                  ₺{meterThisMonthBilled.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  ₺{meterThisMonthBilled.toLocaleString(locale, { minimumFractionDigits: 2 })}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Cari dönem sayaç giderleri</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.meters.statThisMonthSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Toplam Fatura Oturumu</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.meters.statCount}</span>
                 <span className="text-2xl font-bold text-indigo-600 font-mono">
                   {consumptionPeriods.length}
                 </span>
-                <span className="text-[11px] text-slate-400 block mt-1">Faturalandırma kaydı</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.meters.statCountSub}</span>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                <span className="text-xs font-semibold text-slate-500 block mb-1">Sayaç Türleri</span>
+                <span className="text-xs font-semibold text-slate-500 block mb-1">{t.admin.meters.statTypes}</span>
                 <div className="flex items-center justify-between">
-                  <span className="text-2xl font-bold text-emerald-600">Su / Gaz</span>
+                  <span className="text-2xl font-bold text-emerald-600">{t.admin.meters.statTypesValue}</span>
                   <button
                     onClick={() => setIsMeterTypesModalOpen(true)}
                     className="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer hover:underline"
                   >
-                    Yönet
+                    {t.admin.meters.statTypesManage}
                   </button>
                 </div>
-                <span className="text-[11px] text-slate-400 block mt-1">Sitede aktif sayaçlar</span>
+                <span className="text-[11px] text-slate-400 block mt-1">{t.admin.meters.statTypesSub}</span>
               </div>
             </div>
 
@@ -3042,9 +3103,9 @@ export function AdminDashboard() {
                     <Gauge className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-slate-900 text-sm">Fatura Dağıtım ve Sayaç Kayıtları</h3>
+                    <h3 className="font-bold text-slate-900 text-sm">{t.admin.meters.tableTitle}</h3>
                     <p className="text-xs text-slate-500">
-                      Tüketim oranında dairelere paylaştırılmış ana faturalar ve endeksler
+                      {t.admin.meters.tableSub}
                     </p>
                   </div>
                 </div>
@@ -3054,22 +3115,22 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer shadow-xs transition-colors self-start sm:self-auto"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Sayaç Okuma & Fatura Dağıt</span>
+                  <span>{t.admin.actions.newMeterReading}</span>
                 </button>
               </div>
 
               {isLoadingPeriods ? (
                 <div className="text-center py-16 text-slate-400 flex flex-col items-center justify-center gap-2">
                   <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-                  <span className="text-xs">Sayaç kayıtları yükleniyor...</span>
+                  <span className="text-xs">{t.admin.meters.loading}</span>
                 </div>
               ) : consumptionPeriods.length === 0 ? (
                 <div className="text-center py-16 text-slate-400 space-y-3">
                   <Gauge className="w-12 h-12 stroke-1 text-slate-300 mx-auto" />
                   <div>
-                    <p className="font-semibold text-slate-700 text-sm">Henüz kayıtlı bir sayaç faturası bulunmuyor</p>
+                    <p className="font-semibold text-slate-700 text-sm">{t.admin.meters.emptyTitle}</p>
                     <p className="text-xs text-slate-400 mt-1">
-                      Su veya doğalgaz faturanızı dairelerin süzme sayaç tüketimlerine göre paylaştırmak için yeni okuma başlatın.
+                      {t.admin.meters.emptySub}
                     </p>
                   </div>
                   <button
@@ -3077,7 +3138,7 @@ export function AdminDashboard() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700 cursor-pointer shadow-xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>İlk Faturayı Dağıt</span>
+                    <span>{t.admin.meters.firstBtn}</span>
                   </button>
                 </div>
               ) : (
@@ -3085,14 +3146,14 @@ export function AdminDashboard() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/75 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                        <th className="px-4 py-3">Dönem (Ay)</th>
-                        <th className="px-4 py-3">Hizmet Türü</th>
-                        <th className="px-4 py-3">Fatura Tutarı</th>
-                        <th className="px-4 py-3">Fatura Tüketimi</th>
-                        <th className="px-4 py-3">Birim Maliyet</th>
-                        <th className="px-4 py-3">Ortak Alan Payı</th>
-                        <th className="px-4 py-3">Dağıtılan Daire</th>
-                        <th className="px-4 py-3 text-right">İşlemler</th>
+                        <th className="px-4 py-3">{t.admin.meters.thPeriod}</th>
+                        <th className="px-4 py-3">{t.admin.meters.thService}</th>
+                        <th className="px-4 py-3">{t.admin.meters.thBillAmount}</th>
+                        <th className="px-4 py-3">{t.admin.meters.thConsumption}</th>
+                        <th className="px-4 py-3">{t.admin.meters.thUnitCost}</th>
+                        <th className="px-4 py-3">{t.admin.meters.thCommonArea}</th>
+                        <th className="px-4 py-3">{t.admin.meters.thDistributed}</th>
+                        <th className="px-4 py-3 text-right">{t.admin.meters.thActions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -3110,22 +3171,22 @@ export function AdminDashboard() {
                             </span>
                           </td>
                           <td className="px-4 py-3 font-bold font-mono text-slate-900">
-                            ₺{cp.total_bill_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                            ₺{cp.total_bill_amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                           </td>
                           <td className="px-4 py-3 font-mono font-medium text-slate-700">
                             {cp.total_billed_consumption} {cp.meter_type_unit}
                           </td>
                           <td className="px-4 py-3 font-mono text-indigo-700 font-bold">
-                            ₺{cp.unit_cost.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} / {cp.meter_type_unit}
+                            ₺{cp.unit_cost.toLocaleString(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} / {cp.meter_type_unit}
                           </td>
                           <td className="px-4 py-3 font-mono text-slate-600">
                             {cp.common_area_consumption} {cp.meter_type_unit}{' '}
                             <span className="text-[10px] text-slate-400">
-                              (₺{cp.common_area_cost.toLocaleString('tr-TR', { minimumFractionDigits: 2 })})
+                              (₺{cp.common_area_cost.toLocaleString(locale, { minimumFractionDigits: 2 })})
                             </span>
                           </td>
                           <td className="px-4 py-3 text-slate-600 font-medium">
-                            {cp.reading_count} Daire
+                            {fmt(t.admin.meters.unitCount, { count: cp.reading_count })}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="flex items-center justify-end gap-2">
@@ -3135,24 +3196,26 @@ export function AdminDashboard() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg inline-flex items-center gap-1 transition-colors"
-                                  title={cp.invoice_file_name || 'Gelen Fatura Belgesini Görüntüle'}
+                                  title={cp.invoice_file_name || t.admin.meters.invoiceTitle}
                                 >
                                   <FileText className="w-3.5 h-3.5" />
-                                  <span>Fatura</span>
+                                  <span>{t.admin.meters.invoiceBtn}</span>
                                 </a>
                               )}
                               <button
                                 onClick={() => setSelectedPeriodForDetail(cp.id)}
                                 className="px-2.5 py-1 text-[11px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer transition-colors"
                               >
-                                Detaylar
+                                {t.admin.meters.detailsBtn}
                               </button>
                               <button
                                 onClick={() => {
                                   if (
                                     window.confirm(
-                                      `"${cp.meter_type_name} (${cp.period.substring(0, 7)})" faturalandırma oturumunu silmek istediğinize emin misiniz? ` +
-                                        `Bu işleme bağlı henüz ödenmemiş borç kayıtları da silinecektir.`
+                                      fmt(t.admin.meters.deleteConfirm, {
+                                        name: cp.meter_type_name,
+                                        period: cp.period.substring(0, 7),
+                                      })
                                     )
                                   ) {
                                     deletePeriodMutation.mutate(cp.id);
@@ -3160,7 +3223,7 @@ export function AdminDashboard() {
                                 }}
                                 disabled={deletePeriodMutation.isPending}
                                 className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer transition-colors"
-                                title="Faturayı ve Borçları Sil"
+                                title={t.admin.meters.deleteTitle}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -3183,7 +3246,7 @@ export function AdminDashboard() {
               <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Toplam Duyuru
+                    {t.admin.announcements.statTotal}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                     <Megaphone className="w-4 h-4" />
@@ -3192,13 +3255,13 @@ export function AdminDashboard() {
                 <div className="text-2xl font-bold text-slate-900 tracking-tight">
                   {announcements.length}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">Yayınlanan tüm duyurular</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t.admin.announcements.statTotalSub}</p>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Acil Duyurular
+                    {t.admin.announcements.statUrgent}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
                     <AlertCircle className="w-4 h-4" />
@@ -3207,13 +3270,13 @@ export function AdminDashboard() {
                 <div className="text-2xl font-bold text-rose-600 tracking-tight">
                   {announcements.filter((a) => a.priority === 'urgent').length}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">Kritik ve acil durum bildirimleri</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t.admin.announcements.statUrgentSub}</p>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Önemli Duyurular
+                    {t.admin.announcements.statImportant}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
                     <AlertTriangle className="w-4 h-4" />
@@ -3222,13 +3285,13 @@ export function AdminDashboard() {
                 <div className="text-2xl font-bold text-amber-600 tracking-tight">
                   {announcements.filter((a) => a.priority === 'important').length}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">Öncelikli genel duyurular</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t.admin.announcements.statImportantSub}</p>
               </div>
 
               <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Son Yayın Tarihi
+                    {t.admin.announcements.statLastDate}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-slate-50 text-slate-600 flex items-center justify-center">
                     <Calendar className="w-4 h-4" />
@@ -3236,14 +3299,14 @@ export function AdminDashboard() {
                 </div>
                 <div className="text-base font-bold text-slate-900 tracking-tight truncate">
                   {announcements[0]
-                    ? new Date(announcements[0].published_at).toLocaleDateString('tr-TR', {
+                    ? new Date(announcements[0].published_at).toLocaleDateString(locale, {
                         day: '2-digit',
                         month: 'short',
                         year: 'numeric',
                       })
                     : '-'}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">En son paylaşılan duyuru</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t.admin.announcements.statLastDateSub}</p>
               </div>
             </div>
 
@@ -3253,7 +3316,7 @@ export function AdminDashboard() {
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Duyurularda ara..."
+                  placeholder={t.admin.announcements.searchPlaceholder}
                   value={announcementSearch}
                   onChange={(e) => setAnnouncementSearch(e.target.value)}
                   className="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder:text-slate-400"
@@ -3262,7 +3325,7 @@ export function AdminDashboard() {
 
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <span className="text-xs text-slate-400">
-                  Toplam {filteredAnnouncements.length} duyuru
+                  {fmt(t.admin.announcements.totalCount, { count: filteredAnnouncements.length })}
                 </span>
                 <button
                   onClick={() => {
@@ -3272,7 +3335,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors cursor-pointer shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Duyuru Yayınla</span>
+                  <span>{t.admin.actions.newAnnouncement}</span>
                 </button>
               </div>
             </div>
@@ -3281,18 +3344,18 @@ export function AdminDashboard() {
             {isLoadingAnnouncements ? (
               <div className="text-center py-16 text-slate-400 bg-white rounded-3xl border border-slate-200 p-8">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-indigo-600" />
-                <span className="text-sm font-medium">Duyurular yükleniyor...</span>
+                <span className="text-sm font-medium">{t.admin.announcements.loading}</span>
               </div>
             ) : filteredAnnouncements.length === 0 ? (
               <div className="text-center py-16 text-slate-500 bg-white rounded-3xl border border-slate-200 p-8 space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center mx-auto text-indigo-500">
                   <Megaphone className="w-6 h-6" />
                 </div>
-                <h3 className="font-bold text-slate-800 text-base">Henüz Duyuru Bulunmuyor</h3>
+                <h3 className="font-bold text-slate-800 text-base">{t.admin.announcements.emptyTitle}</h3>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
                   {announcementSearch
-                    ? 'Arama kriterlerinize uygun duyuru bulunamadı.'
-                    : 'Site sakinleri için henüz bir duyuru veya bilgilendirme yayınlanmamış.'}
+                    ? t.admin.announcements.emptySearch
+                    : t.admin.announcements.emptyDefault}
                 </p>
                 {!announcementSearch && (
                   <button
@@ -3303,7 +3366,7 @@ export function AdminDashboard() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>İlk Duyuruyu Yayınla</span>
+                    <span>{t.admin.announcements.firstBtn}</span>
                   </button>
                 )}
               </div>
@@ -3326,17 +3389,17 @@ export function AdminDashboard() {
                         {item.priority === 'urgent' ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200 shrink-0 shadow-2xs">
                             <AlertCircle className="w-3.5 h-3.5" />
-                            Acil
+                            {t.admin.announcements.badgeUrgent}
                           </span>
                         ) : item.priority === 'important' ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 shrink-0 shadow-2xs">
                             <AlertTriangle className="w-3.5 h-3.5" />
-                            Önemli
+                            {t.admin.announcements.badgeImportant}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200 shrink-0 shadow-2xs">
                             <Info className="w-3.5 h-3.5" />
-                            Normal
+                            {t.admin.announcements.badgeNormal}
                           </span>
                         )}
 
@@ -3352,14 +3415,14 @@ export function AdminDashboard() {
                             setIsAnnouncementModalOpen(true);
                           }}
                           className="p-2 text-slate-500 hover:text-indigo-600 rounded-xl hover:bg-indigo-50 cursor-pointer transition-colors"
-                          title="Duyuruyu Düzenle"
+                          title={t.admin.announcements.editTitle}
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => setAnnouncementToDelete(item)}
                           className="p-2 text-slate-500 hover:text-rose-600 rounded-xl hover:bg-rose-50 cursor-pointer transition-colors"
-                          title="Duyuruyu Sil"
+                          title={t.admin.announcements.deleteTitle}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -3373,18 +3436,18 @@ export function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Kart Alt Bilgisi */}
+                    {/* Card Footer */}
                     <div className="px-5 py-3 bg-slate-50/60 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-500 gap-2">
                       <div className="flex items-center gap-2">
-                        <span>Yayınlayan:</span>
+                        <span>{t.admin.announcements.publishedBy}</span>
                         <strong className="text-slate-800 font-semibold">
-                          {item.author_name || 'Site Yöneticisi'}
+                          {item.author_name || t.admin.announcements.defaultAuthor}
                         </strong>
                       </div>
                       <div className="flex items-center gap-1.5 text-slate-400 font-mono">
                         <Calendar className="w-3.5 h-3.5" />
                         <span>
-                          {new Date(item.published_at).toLocaleString('tr-TR', {
+                          {new Date(item.published_at).toLocaleString(locale, {
                             day: '2-digit',
                             month: '2-digit',
                             year: 'numeric',
@@ -3408,7 +3471,7 @@ export function AdminDashboard() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 my-8">
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-              <h3 className="font-bold text-slate-900 text-base">Yeni Daire Ekle</h3>
+              <h3 className="font-bold text-slate-900 text-base">{t.admin.modals.apt.title}</h3>
               <button onClick={() => setIsAptModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">
                 <X className="w-4 h-4" />
               </button>
@@ -3443,13 +3506,13 @@ export function AdminDashboard() {
             >
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-1">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Blok (Opsiyonel)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">{t.admin.modals.apt.blockLabel}</label>
                   <select
                     value={newApt.block_id || ''}
                     onChange={(e) => setNewApt({ ...newApt, block_id: e.target.value || undefined })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                   >
-                    <option value="">Bloksuz</option>
+                    <option value="">{t.admin.modals.apt.noBlock}</option>
                     {blocks.map((b) => (
                       <option key={b.id} value={b.id}>{b.name}</option>
                     ))}
@@ -3457,11 +3520,11 @@ export function AdminDashboard() {
                 </div>
 
                 <div className="col-span-1">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kapı No *</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">{t.admin.modals.apt.doorLabel}</label>
                   <input
                     type="text"
                     required
-                    placeholder="Örn: 1 veya 12A"
+                    placeholder={t.admin.modals.apt.doorPlaceholder}
                     value={newApt.door_number}
                     onChange={(e) => setNewApt({ ...newApt, door_number: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
@@ -3469,10 +3532,10 @@ export function AdminDashboard() {
                 </div>
 
                 <div className="col-span-1">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kat (Opsiyonel)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">{t.admin.modals.apt.floorLabel}</label>
                   <input
                     type="number"
-                    placeholder="Örn: 3"
+                    placeholder={t.admin.modals.apt.floorPlaceholder}
                     value={newApt.floor ?? ''}
                     onChange={(e) => setNewApt({ ...newApt, floor: e.target.value ? parseInt(e.target.value) : undefined })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
@@ -3491,16 +3554,16 @@ export function AdminDashboard() {
                   <div>
                     <span className="text-xs font-semibold text-amber-900 flex items-center gap-1">
                       <Shield className="w-3.5 h-3.5 text-amber-600" />
-                      Yönetici Dairesi / Aidattan Muaf Tut
+                      {t.admin.modals.apt.exemptTitle}
                     </span>
                     <p className="text-[11px] text-amber-700/80 mt-0.5">
-                      İşaretlenirse aylık aidat cronu ve toplu aidat tahakkuku bu daireye borç yansıtmaz.
+                      {t.admin.modals.apt.exemptDesc}
                     </p>
                   </div>
                 </label>
               </div>
 
-              {/* Ev Sahibi toggle */}
+              {/* Owner toggle */}
               <div className="pt-2 border-t border-slate-100">
                 <label className="flex items-center gap-2 cursor-pointer mb-2">
                   <input
@@ -3513,7 +3576,7 @@ export function AdminDashboard() {
                     }}
                     className="rounded text-indigo-600 focus:ring-indigo-500"
                   />
-                  <span className="text-xs font-semibold text-slate-800">Ev Sahibi (Kat Maliki) Bilgisi Ekle</span>
+                  <span className="text-xs font-semibold text-slate-800">{t.admin.modals.apt.addOwnerToggle}</span>
                 </label>
 
                 {hasOwnerOnCreate && (
@@ -3521,7 +3584,7 @@ export function AdminDashboard() {
                     <input
                       type="text"
                       required
-                      placeholder="Ad Soyad *"
+                      placeholder={t.admin.modals.apt.ownerNamePlaceholder}
                       value={newApt.owner?.full_name || ''}
                       onChange={(e) => setNewApt({ ...newApt, owner: { ...newApt.owner!, full_name: e.target.value } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
@@ -3529,14 +3592,14 @@ export function AdminDashboard() {
                     <input
                       type="tel"
                       required
-                      placeholder="Telefon Numarası * 5XX XXX XX XX"
+                      placeholder={t.admin.modals.apt.ownerPhonePlaceholder}
                       value={newApt.owner?.phone || ''}
                       onChange={(e) => setNewApt({ ...newApt, owner: { ...newApt.owner!, phone: maskPhoneInput(e.target.value) } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
                     />
                     <input
                       type="email"
-                      placeholder="E-posta (Opsiyonel)"
+                      placeholder={t.admin.modals.apt.ownerEmailPlaceholder}
                       value={newApt.owner?.email || ''}
                       onChange={(e) => setNewApt({ ...newApt, owner: { ...newApt.owner!, email: e.target.value || undefined } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
@@ -3544,7 +3607,7 @@ export function AdminDashboard() {
                     <input
                       type="password"
                       required
-                      placeholder="Giriş Şifresi *"
+                      placeholder={t.admin.modals.apt.ownerPassPlaceholder}
                       value={newApt.owner?.password || ''}
                       onChange={(e) => setNewApt({ ...newApt, owner: { ...newApt.owner!, password: e.target.value } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
@@ -3566,7 +3629,7 @@ export function AdminDashboard() {
                     }}
                     className="rounded text-indigo-600 focus:ring-indigo-500"
                   />
-                  <span className="text-xs font-semibold text-slate-800">Kiracı Bilgisi Ekle</span>
+                  <span className="text-xs font-semibold text-slate-800">{t.admin.modals.apt.addTenantToggle}</span>
                 </label>
 
                 {hasTenantOnCreate && (
@@ -3574,7 +3637,7 @@ export function AdminDashboard() {
                     <input
                       type="text"
                       required
-                      placeholder="Kiracı Ad Soyad *"
+                      placeholder={t.admin.modals.apt.tenantNamePlaceholder}
                       value={newApt.tenant?.full_name || ''}
                       onChange={(e) => setNewApt({ ...newApt, tenant: { ...newApt.tenant!, full_name: e.target.value } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
@@ -3582,14 +3645,14 @@ export function AdminDashboard() {
                     <input
                       type="tel"
                       required
-                      placeholder="Kiracı Telefon * 5XX XXX XX XX"
+                      placeholder={t.admin.modals.apt.tenantPhonePlaceholder}
                       value={newApt.tenant?.phone || ''}
                       onChange={(e) => setNewApt({ ...newApt, tenant: { ...newApt.tenant!, phone: maskPhoneInput(e.target.value) } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
                     />
                     <input
                       type="email"
-                      placeholder="Kiracı E-posta (Opsiyonel)"
+                      placeholder={t.admin.modals.apt.tenantEmailPlaceholder}
                       value={newApt.tenant?.email || ''}
                       onChange={(e) => setNewApt({ ...newApt, tenant: { ...newApt.tenant!, email: e.target.value || undefined } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
@@ -3597,7 +3660,7 @@ export function AdminDashboard() {
                     <input
                       type="password"
                       required
-                      placeholder="Kiracı Giriş Şifresi *"
+                      placeholder={t.admin.modals.apt.tenantPassPlaceholder}
                       value={newApt.tenant?.password || ''}
                       onChange={(e) => setNewApt({ ...newApt, tenant: { ...newApt.tenant!, password: e.target.value } })}
                       className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg"
@@ -3612,7 +3675,7 @@ export function AdminDashboard() {
                   onClick={() => setIsAptModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -3620,7 +3683,7 @@ export function AdminDashboard() {
                   className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 disabled:opacity-50"
                 >
                   {createAptMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Daireyi Kaydet</span>
+                  <span>{t.admin.modals.apt.submit}</span>
                 </button>
               </div>
             </form>
@@ -3632,7 +3695,7 @@ export function AdminDashboard() {
       {isBlockModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
-            <h3 className="font-bold text-slate-900 text-sm mb-3">Yeni Blok Tanımla</h3>
+            <h3 className="font-bold text-slate-900 text-sm mb-3">{t.admin.modals.block.title}</h3>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -3643,7 +3706,7 @@ export function AdminDashboard() {
               <input
                 type="text"
                 required
-                placeholder="Örn: A Blok, B Blok, Doğu Blok"
+                placeholder={t.admin.modals.block.placeholder}
                 value={newBlockName}
                 onChange={(e) => setNewBlockName(e.target.value)}
                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
@@ -3654,14 +3717,14 @@ export function AdminDashboard() {
                   onClick={() => setIsBlockModalOpen(false)}
                   className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={createBlockMutation.isPending}
                   className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700"
                 >
-                  Ekle
+                  {t.admin.modals.block.submit}
                 </button>
               </div>
             </form>
@@ -3677,11 +3740,12 @@ export function AdminDashboard() {
               <h3 className="font-bold text-slate-900 text-sm">
                 {editingResidentId
                   ? residentModalMode === 'owner'
-                    ? 'Ev Sahibi (Malik) Bilgilerini Düzenle'
-                    : 'Kiracı Bilgilerini Düzenle'
+                    ? t.admin.modals.resident.editOwnerTitle
+                    : t.admin.modals.resident.editTenantTitle
                   : residentModalMode === 'owner'
-                  ? 'Ev Sahibi (Malik) Ata'
-                  : 'Kiracı Ata'} — Daire {activeAptForAction.door_number}
+                  ? t.admin.modals.resident.assignOwnerTitle
+                  : t.admin.modals.resident.assignTenantTitle}
+                {fmt(t.admin.modals.resident.doorSuffix, { door: activeAptForAction.door_number })}
               </h3>
               <button
                 onClick={() => {
@@ -3722,11 +3786,11 @@ export function AdminDashboard() {
               className="space-y-3 text-xs"
             >
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Ad Soyad *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.resident.nameLabel}</label>
                 <input
                   type="text"
                   required
-                  placeholder="Ad Soyad"
+                  placeholder={t.admin.modals.resident.namePlaceholder}
                   value={residentForm.full_name}
                   onChange={(e) => setResidentForm({ ...residentForm, full_name: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
@@ -3734,11 +3798,11 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Telefon Numarası *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.resident.phoneLabel}</label>
                 <input
                   type="tel"
                   required
-                  placeholder="5XX XXX XX XX"
+                  placeholder={t.admin.modals.resident.phonePlaceholder}
                   value={residentForm.phone}
                   onChange={(e) => setResidentForm({ ...residentForm, phone: maskPhoneInput(e.target.value) })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
@@ -3746,10 +3810,10 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">E-posta Adresi (Opsiyonel)</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.resident.emailLabel}</label>
                 <input
                   type="email"
-                  placeholder="ornek@mail.com"
+                  placeholder={t.admin.modals.resident.emailPlaceholder}
                   value={residentForm.email || ''}
                   onChange={(e) => setResidentForm({ ...residentForm, email: e.target.value || undefined })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
@@ -3758,19 +3822,25 @@ export function AdminDashboard() {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  {editingResidentId ? 'Yeni Şifre Belirle (İsteğe bağlı)' : 'Giriş Şifresi Belirle *'}
+                  {editingResidentId
+                    ? t.admin.modals.resident.passEditLabel
+                    : t.admin.modals.resident.passCreateLabel}
                 </label>
                 <input
                   type="password"
                   required={!editingResidentId}
-                  placeholder={editingResidentId ? 'Değiştirmek istemiyorsanız boş bırakınız' : 'Sakin için giriş şifresi giriniz'}
+                  placeholder={
+                    editingResidentId
+                      ? t.admin.modals.resident.passEditPlaceholder
+                      : t.admin.modals.resident.passCreatePlaceholder
+                  }
                   value={residentForm.password || ''}
                   onChange={(e) => setResidentForm({ ...residentForm, password: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                 />
                 {editingResidentId && (
                   <p className="text-[10px] text-slate-400 mt-1">
-                    Mevcut şifreyi korumak için bu alanı boş bırakabilirsiniz.
+                    {t.admin.modals.resident.passEditHint}
                   </p>
                 )}
               </div>
@@ -3786,7 +3856,7 @@ export function AdminDashboard() {
                   }}
                   className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -3794,10 +3864,10 @@ export function AdminDashboard() {
                   className="px-3.5 py-1.5 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700"
                 >
                   {setResidentMutation.isPending || updateResidentMutation.isPending
-                    ? 'Kaydediliyor...'
+                    ? t.common.saving
                     : editingResidentId
-                    ? 'Güncelle'
-                    : 'Kaydet ve Ata'}
+                    ? t.admin.modals.resident.submitEdit
+                    : t.admin.modals.resident.submitCreate}
                 </button>
               </div>
             </form>
@@ -3814,7 +3884,9 @@ export function AdminDashboard() {
                 <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
                   <UserX className="w-4 h-4" />
                 </div>
-                <h3 className="font-bold text-slate-900 text-sm">Kiracı Çıkışı — Daire {activeAptForAction.door_number}</h3>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  {fmt(t.admin.modals.removeTenant.title, { door: activeAptForAction.door_number })}
+                </h3>
               </div>
               <button onClick={() => setIsRemoveTenantModalOpen(false)} className="text-slate-400 p-1">
                 <X className="w-4 h-4" />
@@ -3822,7 +3894,9 @@ export function AdminDashboard() {
             </div>
 
             <p className="text-xs text-slate-500 mb-4">
-              <strong>{activeAptForAction.tenant_full_name}</strong> kiracı kaydından düşürülecektir. Ödenmemiş aidat/borçlar için bir karar seçiniz:
+              {t.admin.modals.removeTenant.descBefore}
+              <strong>{activeAptForAction.tenant_full_name}</strong>
+              {t.admin.modals.removeTenant.descAfter}
             </p>
 
             <form
@@ -3846,8 +3920,8 @@ export function AdminDashboard() {
                     className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
                   />
                   <div>
-                    <span className="font-bold text-slate-800 block">Eski Kiracıda Bırak</span>
-                    <span className="text-[11px] text-slate-500">Borç silinmez, eski kiracının ekstresinde kalmaya devam eder.</span>
+                    <span className="font-bold text-slate-800 block">{t.admin.modals.removeTenant.keepTitle}</span>
+                    <span className="text-[11px] text-slate-500">{t.admin.modals.removeTenant.keepDesc}</span>
                   </div>
                 </label>
 
@@ -3861,9 +3935,9 @@ export function AdminDashboard() {
                     className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
                   />
                   <div>
-                    <span className="font-bold text-slate-800 block">Ev Sahibine Devret</span>
+                    <span className="font-bold text-slate-800 block">{t.admin.modals.removeTenant.transferTitle}</span>
                     <span className="text-[11px] text-slate-500">
-                      Ödenmemiş açık borçlar doğrudan ev sahibine yansıtılır (Ev sahibi kayıtlı olmalıdır).
+                      {t.admin.modals.removeTenant.transferDesc}
                     </span>
                   </div>
                 </label>
@@ -3878,17 +3952,17 @@ export function AdminDashboard() {
                     className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
                   />
                   <div>
-                    <span className="font-bold text-rose-700 block">Borcu Sil</span>
-                    <span className="text-[11px] text-slate-500">Bu kiracıya ait açık borçlar sistemden kalıcı olarak silinir.</span>
+                    <span className="font-bold text-rose-700 block">{t.admin.modals.removeTenant.deleteTitle}</span>
+                    <span className="text-[11px] text-slate-500">{t.admin.modals.removeTenant.deleteDesc}</span>
                   </div>
                 </label>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Tahliye Notu (Opsiyonel)</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.removeTenant.notesLabel}</label>
                 <textarea
                   rows={2}
-                  placeholder="Örn: Sözleşme bitimi, depozito mahsubu yapıldı vb."
+                  placeholder={t.admin.modals.removeTenant.notesPlaceholder}
                   value={removeTenantForm.notes || ''}
                   onChange={(e) => setRemoveTenantForm({ ...removeTenantForm, notes: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl resize-none text-xs"
@@ -3901,14 +3975,16 @@ export function AdminDashboard() {
                   onClick={() => setIsRemoveTenantModalOpen(false)}
                   className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={removeTenantMutation.isPending}
                   className="px-3.5 py-1.5 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-700"
                 >
-                  {removeTenantMutation.isPending ? 'İşleniyor...' : 'Çıkışı Onayla'}
+                  {removeTenantMutation.isPending
+                    ? t.admin.modals.removeTenant.submitting
+                    : t.admin.modals.removeTenant.submit}
                 </button>
               </div>
             </form>
@@ -3924,7 +4000,7 @@ export function AdminDashboard() {
               <div className="flex items-center gap-2">
                 <History className="w-5 h-5 text-indigo-600" />
                 <h3 className="font-bold text-slate-900 text-sm">
-                  Daire {activeAptForAction.door_number} — Kiracı Geçmişi
+                  {fmt(t.admin.modals.history.title, { door: activeAptForAction.door_number })}
                 </h3>
               </div>
               <button onClick={() => setIsHistoryModalOpen(false)} className="text-slate-400 p-1">
@@ -3935,11 +4011,11 @@ export function AdminDashboard() {
             {isLoadingHistory ? (
               <div className="text-center p-8 text-slate-400">
                 <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                <span>Geçmiş yükleniyor...</span>
+                <span>{t.admin.modals.history.loading}</span>
               </div>
             ) : tenantHistory.length === 0 ? (
               <div className="text-center p-8 text-slate-400 text-xs">
-                Bu daire için geçmiş kiracı kaydı bulunmamaktadır.
+                {t.admin.modals.history.empty}
               </div>
             ) : (
               <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
@@ -3948,8 +4024,8 @@ export function AdminDashboard() {
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-bold text-slate-900">{item.tenant_full_name}</span>
                       <span className="text-[10px] text-slate-500 font-medium">
-                        {new Date(item.started_at).toLocaleDateString('tr-TR')} —{' '}
-                        {item.ended_at ? new Date(item.ended_at).toLocaleDateString('tr-TR') : 'Aktif'}
+                        {new Date(item.started_at).toLocaleDateString(locale)} —{' '}
+                        {item.ended_at ? new Date(item.ended_at).toLocaleDateString(locale) : t.admin.modals.history.active}
                       </span>
                     </div>
                     <div className="text-slate-500 text-[11px] mb-1">
@@ -3958,7 +4034,7 @@ export function AdminDashboard() {
                     </div>
                     {item.debt_action && (
                       <div className="mt-2 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">Borç Kararı:</span>
+                        <span className="text-slate-500">{t.admin.modals.history.debtDecisionLabel}</span>
                         <span className="font-semibold text-indigo-700 capitalize">{item.debt_action}</span>
                       </div>
                     )}
@@ -3980,7 +4056,7 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-blue-600" />
-                <h3 className="font-bold text-slate-900 text-sm">Yeni Aidat Tutarı Belirle</h3>
+                <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.setDue.title}</h3>
               </div>
               <button onClick={() => setIsSetDueModalOpen(false)} className="text-slate-400 p-1">
                 <X className="w-4 h-4" />
@@ -4002,13 +4078,13 @@ export function AdminDashboard() {
               className="space-y-4 text-xs"
             >
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Aylık Aidat Tutarı (₺) *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.setDue.amountLabel}</label>
                 <input
                   type="number"
                   step="0.01"
                   min="1"
                   required
-                  placeholder="Örn: 1500"
+                  placeholder={t.admin.modals.setDue.amountPlaceholder}
                   value={dueForm.amount || ''}
                   onChange={(e) => setDueForm({ ...dueForm, amount: parseFloat(e.target.value) || 0 })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900"
@@ -4016,7 +4092,7 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-2">Geçerlilik Başlangıcı (Kural 4) *</label>
+                <label className="block font-semibold text-slate-700 mb-2">{t.admin.modals.setDue.effectiveLabel}</label>
                 <div className="space-y-2">
                   <label className="flex items-start gap-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-100/60">
                     <input
@@ -4028,9 +4104,9 @@ export function AdminDashboard() {
                       className="mt-0.5 text-blue-600"
                     />
                     <div>
-                      <span className="font-bold text-slate-800 block">Bu Aydan Geçerli</span>
+                      <span className="font-bold text-slate-800 block">{t.admin.modals.setDue.thisMonthTitle}</span>
                       <span className="text-[11px] text-slate-500">
-                        Bu ayın 1'inden itibaren tahakkuk edecek aidatlara hemen yansıtılır.
+                        {t.admin.modals.setDue.thisMonthDesc}
                       </span>
                     </div>
                   </label>
@@ -4045,9 +4121,9 @@ export function AdminDashboard() {
                       className="mt-0.5 text-blue-600"
                     />
                     <div>
-                      <span className="font-bold text-slate-800 block">Gelecek Aydan Geçerli</span>
+                      <span className="font-bold text-slate-800 block">{t.admin.modals.setDue.nextMonthTitle}</span>
                       <span className="text-[11px] text-slate-500">
-                        Bu ayın aidatları değişmez, bir sonraki ayın 1'inden itibaren uygulanır.
+                        {t.admin.modals.setDue.nextMonthDesc}
                       </span>
                     </div>
                   </label>
@@ -4062,7 +4138,7 @@ export function AdminDashboard() {
                       className="mt-0.5 text-blue-600"
                     />
                     <div className="w-full">
-                      <span className="font-bold text-slate-800 block mb-1">Özel Tarih Belirle</span>
+                      <span className="font-bold text-slate-800 block mb-1">{t.admin.modals.setDue.customTitle}</span>
                       {dueForm.effective_type === 'custom' && (
                         <input
                           type="date"
@@ -4083,14 +4159,14 @@ export function AdminDashboard() {
                   onClick={() => setIsSetDueModalOpen(false)}
                   className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold cursor-pointer"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={setDueMutation.isPending}
                   className="px-4 py-2 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 cursor-pointer disabled:opacity-50"
                 >
-                  {setDueMutation.isPending ? 'Kaydediliyor...' : 'Kaydet ve Yürürlüğe Al'}
+                  {setDueMutation.isPending ? t.common.saving : t.admin.modals.setDue.submit}
                 </button>
               </div>
             </form>
@@ -4105,7 +4181,7 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <BadgeDollarSign className="w-5 h-5 text-blue-600" />
-                <h3 className="font-bold text-slate-900 text-sm">Borç Tahakkuk Ekle</h3>
+                <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.manualDebt.title}</h3>
               </div>
               <button onClick={() => setIsManualDebtModalOpen(false)} className="text-slate-400 p-1 cursor-pointer">
                 <X className="w-4 h-4" />
@@ -4127,7 +4203,7 @@ export function AdminDashboard() {
                 }`}
               >
                 <Home className="w-3.5 h-3.5" />
-                <span>Tek Daire</span>
+                <span>{t.admin.modals.manualDebt.singleTab}</span>
               </button>
               <button
                 type="button"
@@ -4142,7 +4218,7 @@ export function AdminDashboard() {
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Tüm Aktif Daireler ({apartments.length})</span>
+                <span>{fmt(t.admin.modals.manualDebt.allTab, { count: apartments.length })}</span>
               </button>
             </div>
 
@@ -4173,7 +4249,7 @@ export function AdminDashboard() {
                 <>
                   {/* Apartment Selection */}
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Daire Seçin *</label>
+                    <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.manualDebt.selectAptLabel}</label>
                     <select
                       required
                       value={manualDebtForm.apartment_id}
@@ -4191,7 +4267,7 @@ export function AdminDashboard() {
                       }}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                     >
-                      <option value="">-- Daire Seçin --</option>
+                      <option value="">{t.admin.modals.manualDebt.selectAptPlaceholder}</option>
                       {apartments.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.block_name ? `${a.block_name} ` : ''}No: {a.door_number} {a.owner_full_name ? `(${a.owner_full_name})` : ''}
@@ -4202,7 +4278,7 @@ export function AdminDashboard() {
 
                   {/* Debt Type */}
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Borç Türü *</label>
+                    <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.manualDebt.typeLabel}</label>
                     <select
                       value={manualDebtForm.type}
                       onChange={(e) => {
@@ -4219,9 +4295,9 @@ export function AdminDashboard() {
                       }}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                     >
-                      <option value="fixture">Demirbaş Gideri (Doğrudan Ev Sahibine)</option>
-                      <option value="investment">Ekstra Yatırım (Doğrudan Ev Sahibine)</option>
-                      <option value="other">Diğer Gider / Harcama</option>
+                      <option value="fixture">{t.admin.modals.manualDebt.typeFixtureSingle}</option>
+                      <option value="investment">{t.admin.modals.manualDebt.typeInvestmentSingle}</option>
+                      <option value="other">{t.admin.modals.manualDebt.typeOtherSingle}</option>
                     </select>
                   </div>
 
@@ -4231,29 +4307,30 @@ export function AdminDashboard() {
                       {manualDebtForm.type === 'fixture' || manualDebtForm.type === 'investment' ? (
                         <div>
                           <span className="text-[11px] font-bold text-amber-800 block mb-0.5">
-                            İş Kuralı (Kural 4): Demirbaş & Yatırım Gideri
+                            {t.admin.modals.manualDebt.ruleTitle}
                           </span>
                           <p className="text-[11px] text-slate-500 mb-2">
-                            Kiracıdan bağımsız olarak her zaman doğrudan Ev Sahibi'ne tahakkuk ettirilir.
+                            {t.admin.modals.manualDebt.ruleDesc}
                           </p>
                           {apartments.find((a) => a.id === manualDebtForm.apartment_id)?.owner_user_id ? (
                             <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 bg-white p-2 rounded-lg border border-slate-200">
                               <UserCheck className="w-4 h-4 text-emerald-600" />
                               <span>
-                                Muhatap:{' '}
-                                {apartments.find((a) => a.id === manualDebtForm.apartment_id)?.owner_full_name} (Ev Sahibi)
+                                {fmt(t.admin.modals.manualDebt.debtorPrefix, {
+                                  name: apartments.find((a) => a.id === manualDebtForm.apartment_id)?.owner_full_name || '',
+                                })}
                               </span>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 p-2 rounded-lg border border-rose-200">
                               <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-                              <span>Bu dairede kayıtlı ev sahibi bulunmadığı için borçlandırılamaz!</span>
+                              <span>{t.admin.modals.manualDebt.noOwnerError}</span>
                             </div>
                           )}
                         </div>
                       ) : (
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1">Borcun Muhatabı *</label>
+                          <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.manualDebt.debtorLabel}</label>
                           <select
                             value={manualDebtForm.debtor_user_id || ''}
                             onChange={(e) => setManualDebtForm({ ...manualDebtForm, debtor_user_id: e.target.value })}
@@ -4264,10 +4341,14 @@ export function AdminDashboard() {
                               return (
                                 <>
                                   {apt?.tenant_user_id && (
-                                    <option value={apt.tenant_user_id}>Kiracı: {apt.tenant_full_name}</option>
+                                    <option value={apt.tenant_user_id}>
+                                      {fmt(t.admin.modals.manualDebt.tenantOption, { name: apt.tenant_full_name || '' })}
+                                    </option>
                                   )}
                                   {apt?.owner_user_id && (
-                                    <option value={apt.owner_user_id}>Ev Sahibi: {apt.owner_full_name}</option>
+                                    <option value={apt.owner_user_id}>
+                                      {fmt(t.admin.modals.manualDebt.ownerOption, { name: apt.owner_full_name || '' })}
+                                    </option>
                                   )}
                                 </>
                               );
@@ -4284,53 +4365,55 @@ export function AdminDashboard() {
                   <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs space-y-1">
                     <div className="flex items-center gap-2 text-blue-900 font-semibold">
                       <Users className="w-4 h-4 text-blue-600" />
-                      <span>Tüm Dairelere Toplu Tahakkuk</span>
+                      <span>{t.admin.modals.manualDebt.bulkBannerTitle}</span>
                     </div>
                     <p className="text-slate-600 text-[11px] leading-relaxed">
-                      Sitede aktif <strong>{apartments.length} adet</strong> daire bulunmaktadır. Gireceğiniz tutar her bir daireye ayrı bir borç olarak tahakkuk ettirilecektir.
+                      {fmt(t.admin.modals.manualDebt.bulkBannerBody, { count: apartments.length })}
                     </p>
                   </div>
 
                   {/* Debt Type */}
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Borç Türü *</label>
+                    <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.manualDebt.typeLabel}</label>
                     <select
                       value={manualDebtForm.type}
                       onChange={(e) => setManualDebtForm({ ...manualDebtForm, type: e.target.value as DebtType })}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                     >
-                      <option value="fixture">Demirbaş Gideri (Doğrudan Ev Sahiplerine)</option>
-                      <option value="investment">Ekstra Yatırım (Doğrudan Ev Sahiplerine)</option>
-                      <option value="other">Diğer Gider / Tadilat / Harcama</option>
+                      <option value="fixture">{t.admin.modals.manualDebt.typeFixtureBulk}</option>
+                      <option value="investment">{t.admin.modals.manualDebt.typeInvestmentBulk}</option>
+                      <option value="other">{t.admin.modals.manualDebt.typeOtherBulk}</option>
                     </select>
                   </div>
 
                   {/* Bulk Debtor Rule */}
                   {manualDebtForm.type === 'fixture' || manualDebtForm.type === 'investment' ? (
                     <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
-                      <span className="font-bold block mb-0.5">İş Kuralı (Kural 4): Ev Sahibine Yansıtılır</span>
-                      Demirbaş ve yatırım borçları istisnasız kat maliklerine (ev sahiplerine) tahakkuk ettirilir. Henüz ev sahibi tanımlanmamış daireler otomatik olarak atlanır.
+                      <span className="font-bold block mb-0.5">{t.admin.modals.manualDebt.bulkRuleTitle}</span>
+                      {t.admin.modals.manualDebt.bulkRuleDesc}
                     </div>
                   ) : (
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Toplu Muhatap Seçimi *</label>
+                      <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.manualDebt.bulkDebtorLabel}</label>
                       <select
                         value={bulkDebtorTarget}
                         onChange={(e) => setBulkDebtorTarget(e.target.value as 'owner' | 'auto')}
                         className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl"
                       >
-                        <option value="owner">Yalnızca Ev Sahiplerine Tahakkuk Ettir</option>
-                        <option value="auto">Önce Kiracıya (Kiracı Yoksa Ev Sahibine)</option>
+                        <option value="owner">{t.admin.modals.manualDebt.bulkOwnerOnly}</option>
+                        <option value="auto">{t.admin.modals.manualDebt.bulkAuto}</option>
                       </select>
                     </div>
                   )}
                 </>
               )}
 
-              {/* Tutar */}
+              {/* Amount */}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  {debtTargetMode === 'all' ? 'Daire Başı Tutar (₺) *' : 'Tutar (₺) *'}
+                  {debtTargetMode === 'all'
+                    ? t.admin.modals.manualDebt.amountLabelBulk
+                    : t.admin.modals.manualDebt.amountLabelSingle}
                 </label>
                 <input
                   type="number"
@@ -4350,27 +4433,30 @@ export function AdminDashboard() {
               {debtTargetMode === 'all' && manualDebtForm.amount > 0 && (
                 <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between">
                   <div>
-                    <div className="text-[11px] text-slate-400">Tahmini Toplam Tahakkuk</div>
+                    <div className="text-[11px] text-slate-400">{t.admin.modals.manualDebt.estTotalLabel}</div>
                     <div className="text-[11px] text-blue-300">
-                      {apartments.length} Daire × ₺{manualDebtForm.amount.toLocaleString('tr-TR')}
+                      {fmt(t.admin.modals.manualDebt.estTotalFormula, {
+                        count: apartments.length,
+                        amount: manualDebtForm.amount.toLocaleString(locale),
+                      })}
                     </div>
                   </div>
                   <div className="text-base font-extrabold text-white">
-                    ₺{(manualDebtForm.amount * apartments.length).toLocaleString('tr-TR')}
+                    ₺{(manualDebtForm.amount * apartments.length).toLocaleString(locale)}
                   </div>
                 </div>
               )}
 
               {/* Description */}
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Açıklama *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.manualDebt.descLabel}</label>
                 <input
                   type="text"
                   required
                   placeholder={
                     debtTargetMode === 'all'
-                      ? 'Örn: Çatı izolasyon payı, Dış cephe boya bedeli'
-                      : 'Örn: Asansör halatı yenileme payı, Su tesisatı tamiratı'
+                      ? t.admin.modals.manualDebt.descPlaceholderBulk
+                      : t.admin.modals.manualDebt.descPlaceholderSingle
                   }
                   value={manualDebtForm.description}
                   onChange={(e) => setManualDebtForm({ ...manualDebtForm, description: e.target.value })}
@@ -4384,7 +4470,7 @@ export function AdminDashboard() {
                   onClick={() => setIsManualDebtModalOpen(false)}
                   className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold cursor-pointer"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -4397,11 +4483,11 @@ export function AdminDashboard() {
                 >
                   {debtTargetMode === 'single'
                     ? createDebtMutation.isPending
-                      ? 'Ekleniyor...'
-                      : 'Borcu Kaydet'
+                      ? t.admin.modals.manualDebt.submitSingleLoading
+                      : t.admin.modals.manualDebt.submitSingle
                     : createBulkDebtMutation.isPending
-                    ? 'Toplu Ekleniyor...'
-                    : `Tüm Dairelere Ekle (${apartments.length})`}
+                    ? t.admin.modals.manualDebt.submitBulkLoading
+                    : fmt(t.admin.modals.manualDebt.submitBulk, { count: apartments.length })}
                 </button>
               </div>
             </form>
@@ -4419,8 +4505,8 @@ export function AdminDashboard() {
                   <CreditCard className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Tahsilat / Ödeme Girişi</h3>
-                  <p className="text-[11px] text-slate-400">Daire borcuna istinaden tahsilat kaydı ekleyin</p>
+                  <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.payment.title}</h3>
+                  <p className="text-[11px] text-slate-400">{t.admin.modals.payment.subtitle}</p>
                 </div>
               </div>
               <button
@@ -4445,41 +4531,45 @@ export function AdminDashboard() {
             {/* Debt Summary Card */}
             <div className="mb-5 p-4 bg-slate-50 border border-slate-200/80 rounded-xl text-xs space-y-2.5">
               <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                <span className="text-slate-500 font-medium">Daire & Blok:</span>
+                <span className="text-slate-500 font-medium">{t.admin.modals.payment.aptLabel}</span>
                 <span className="font-bold text-slate-900">
                   {selectedDebtForPayment.block_name ? `${selectedDebtForPayment.block_name} ` : ''}No: {selectedDebtForPayment.door_number}
                 </span>
               </div>
               <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                <span className="text-slate-500 font-medium">Ödeyen (Borçlu):</span>
+                <span className="text-slate-500 font-medium">{t.admin.modals.payment.debtorLabel}</span>
                 <span className="font-semibold text-slate-900">
                   {selectedDebtForPayment.debtor_full_name} ({formatPhone(selectedDebtForPayment.debtor_phone)})
                 </span>
               </div>
               <div className="flex justify-between items-center pb-2 border-b border-slate-200">
-                <span className="text-slate-500 font-medium">Borç Türü & Dönem:</span>
+                <span className="text-slate-500 font-medium">{t.admin.modals.payment.typeLabel}</span>
                 <span className="font-semibold text-slate-800">
-                  {selectedDebtForPayment.type === 'monthly_due' ? 'Aylık Aidat' : selectedDebtForPayment.type === 'fixture' ? 'Demirbaş' : 'Yatırım / Diğer'}
+                  {selectedDebtForPayment.type === 'monthly_due'
+                    ? t.admin.modals.payment.typeDue
+                    : selectedDebtForPayment.type === 'fixture'
+                    ? t.admin.modals.payment.typeFixture
+                    : t.admin.modals.payment.typeOther}
                   {selectedDebtForPayment.due_month ? ` (${selectedDebtForPayment.due_month.substring(0, 7)})` : ''}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 pt-1 text-center">
                 <div className="bg-white p-2 rounded-lg border border-slate-200">
-                  <span className="text-[10px] text-slate-400 block">Toplam Tutar</span>
+                  <span className="text-[10px] text-slate-400 block">{t.admin.modals.payment.totalAmount}</span>
                   <span className="font-bold text-slate-700">
-                    ₺{selectedDebtForPayment.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                    ₺{selectedDebtForPayment.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="bg-white p-2 rounded-lg border border-slate-200">
-                  <span className="text-[10px] text-slate-400 block">Daha Önce Ödenen</span>
+                  <span className="text-[10px] text-slate-400 block">{t.admin.modals.payment.previouslyPaid}</span>
                   <span className="font-bold text-emerald-600">
-                    ₺{selectedDebtForPayment.paid_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                    ₺{selectedDebtForPayment.paid_amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="bg-rose-50/75 p-2 rounded-lg border border-rose-200">
-                  <span className="text-[10px] text-rose-500 font-semibold block">Kalan Borç</span>
+                  <span className="text-[10px] text-rose-500 font-semibold block">{t.admin.modals.payment.remainingDebt}</span>
                   <span className="font-extrabold text-rose-700">
-                    ₺{selectedDebtForPayment.remaining.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                    ₺{selectedDebtForPayment.remaining.toLocaleString(locale, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
               </div>
@@ -4489,7 +4579,7 @@ export function AdminDashboard() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (paymentForm.amount <= 0) {
-                  setPaymentError('Ödeme tutarı 0\'dan büyük olmalıdır.');
+                  setPaymentError(t.admin.modals.payment.invalidAmount);
                   return;
                 }
                 recordPaymentMutation.mutate({
@@ -4502,16 +4592,18 @@ export function AdminDashboard() {
               }}
               className="space-y-4 text-xs"
             >
-              {/* Tutar */}
+              {/* Amount */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block font-semibold text-slate-700">Tahsil Edilen Tutar (₺) *</label>
+                  <label className="block font-semibold text-slate-700">{t.admin.modals.payment.amountLabel}</label>
                   <button
                     type="button"
                     onClick={() => setPaymentForm({ ...paymentForm, amount: selectedDebtForPayment.remaining })}
                     className="text-[11px] text-blue-600 hover:text-blue-700 font-semibold cursor-pointer underline"
                   >
-                    Kalanın Tamamı (₺{selectedDebtForPayment.remaining.toLocaleString('tr-TR', { minimumFractionDigits: 2 })})
+                    {fmt(t.admin.modals.payment.fillRemainingBtn, {
+                      amount: selectedDebtForPayment.remaining.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                    })}
                   </button>
                 </div>
                 <input
@@ -4530,29 +4622,32 @@ export function AdminDashboard() {
                   <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-[11px] flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
                     <div>
-                      <span className="font-bold">Fazla Tahsilat Bilgisi: </span>
-                      Kalan borcun üzerinde <strong>₺{(paymentForm.amount - selectedDebtForPayment.remaining).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</strong> tutarında fazla ödeme alınıyor. Fazla miktar otomatik olarak ödeme notuna kaydedilecek ve borç tamamen kapatılacaktır.
+                      <span className="font-bold">{t.admin.modals.payment.overpayTitle}</span>
+                      {fmt(t.admin.modals.payment.overpayBody, {
+                        diff: (paymentForm.amount - selectedDebtForPayment.remaining).toLocaleString(locale, { minimumFractionDigits: 2 }),
+                      })}
                     </div>
                   </div>
                 ) : paymentForm.amount > 0 && paymentForm.amount < selectedDebtForPayment.remaining ? (
                   <div className="mt-2 p-2.5 bg-blue-50 border border-blue-200 text-blue-800 rounded-xl text-[11px] flex items-start gap-2">
                     <Info className="w-4 h-4 shrink-0 text-blue-600 mt-0.5" />
                     <div>
-                      <span className="font-bold">Eksik / Kısmi Tahsilat Bilgisi: </span>
-                      Kalan borçtan <strong>₺{(selectedDebtForPayment.remaining - paymentForm.amount).toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</strong> tutarında eksik ödeme alınıyor. Eksik miktar otomatik olarak ödeme notuna kaydedilecek ve kalan bakiye açık kalacaktır.
+                      <span className="font-bold">{t.admin.modals.payment.partialTitle}</span>
+                      {fmt(t.admin.modals.payment.partialBody, {
+                        diff: (selectedDebtForPayment.remaining - paymentForm.amount).toLocaleString(locale, { minimumFractionDigits: 2 }),
+                      })}
                     </div>
                   </div>
                 ) : (
                   <span className="text-[10px] text-slate-400 mt-1 block">
-                    Kısmi ödeme yapılıyorsa lütfen tahsil edilen parçalı tutarı giriniz.
+                    {t.admin.modals.payment.partialHint}
                   </span>
                 )}
               </div>
 
-
               {/* Payment Method */}
               <div>
-                <label className="block font-semibold text-slate-700 mb-2">Ödeme Yöntemi *</label>
+                <label className="block font-semibold text-slate-700 mb-2">{t.admin.modals.payment.methodLabel}</label>
                 <div className="grid grid-cols-2 gap-3">
                   <label
                     onClick={() => setPaymentForm({ ...paymentForm, payment_method: 'cash' })}
@@ -4564,8 +4659,8 @@ export function AdminDashboard() {
                   >
                     <Banknote className={`w-4 h-4 ${paymentForm.payment_method === 'cash' ? 'text-emerald-600' : 'text-slate-400'}`} />
                     <div>
-                      <span className="block text-xs">Nakit</span>
-                      <span className="block text-[10px] text-slate-400 font-normal">Elden tahsil edildi</span>
+                      <span className="block text-xs">{t.admin.modals.payment.cashTitle}</span>
+                      <span className="block text-[10px] text-slate-400 font-normal">{t.admin.modals.payment.cashDesc}</span>
                     </div>
                   </label>
 
@@ -4579,8 +4674,8 @@ export function AdminDashboard() {
                   >
                     <CreditCard className={`w-4 h-4 ${paymentForm.payment_method === 'transfer' ? 'text-blue-600' : 'text-slate-400'}`} />
                     <div>
-                      <span className="block text-xs">Banka Havalesi / EFT</span>
-                      <span className="block text-[10px] text-slate-400 font-normal">Site banka hesabına</span>
+                      <span className="block text-xs">{t.admin.modals.payment.transferTitle}</span>
+                      <span className="block text-[10px] text-slate-400 font-normal">{t.admin.modals.payment.transferDesc}</span>
                     </div>
                   </label>
                 </div>
@@ -4588,7 +4683,7 @@ export function AdminDashboard() {
 
               {/* Payment Date */}
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Ödeme Tarihi *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.payment.dateLabel}</label>
                 <input
                   type="date"
                   required
@@ -4600,10 +4695,10 @@ export function AdminDashboard() {
 
               {/* Notes / Description */}
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Açıklama / Dekont Notu</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.payment.notesLabel}</label>
                 <input
                   type="text"
-                  placeholder="Örn: Garanti Bankası dekont no 987654, Elden teslim alındı"
+                  placeholder={t.admin.modals.payment.notesPlaceholder}
                   value={paymentForm.notes}
                   onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
@@ -4620,7 +4715,7 @@ export function AdminDashboard() {
                   }}
                   className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-semibold cursor-pointer"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -4630,12 +4725,12 @@ export function AdminDashboard() {
                   {recordPaymentMutation.isPending ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Kaydediliyor...</span>
+                      <span>{t.common.saving}</span>
                     </>
                   ) : (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Tahsilatı Onayla</span>
+                      <span>{t.admin.modals.payment.submit}</span>
                     </>
                   )}
                 </button>
@@ -4655,7 +4750,7 @@ export function AdminDashboard() {
                   <History className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Borç Ödeme Geçmişi</h3>
+                  <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.debtHistory.title}</h3>
                   <p className="text-[11px] text-slate-400">
                     {selectedDebtForHistory.block_name ? `${selectedDebtForHistory.block_name} ` : ''}No: {selectedDebtForHistory.door_number} — {selectedDebtForHistory.debtor_full_name}
                   </p>
@@ -4675,21 +4770,21 @@ export function AdminDashboard() {
             {/* Summary */}
             <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
               <div>
-                <span className="text-[10px] text-slate-400 block">Toplam Borç</span>
+                <span className="text-[10px] text-slate-400 block">{t.admin.modals.debtHistory.totalDebt}</span>
                 <span className="font-bold text-slate-800">
-                  ₺{selectedDebtForHistory.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  ₺{selectedDebtForHistory.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 block">Toplam Ödenen</span>
+                <span className="text-[10px] text-slate-400 block">{t.admin.modals.debtHistory.totalPaid}</span>
                 <span className="font-bold text-emerald-600">
-                  ₺{selectedDebtForHistory.paid_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  ₺{selectedDebtForHistory.paid_amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 block">Kalan Borç</span>
+                <span className="text-[10px] text-slate-400 block">{t.admin.modals.debtHistory.remainingDebt}</span>
                 <span className="font-bold text-rose-600">
-                  ₺{selectedDebtForHistory.remaining.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  ₺{selectedDebtForHistory.remaining.toLocaleString(locale, { minimumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
@@ -4697,11 +4792,11 @@ export function AdminDashboard() {
             {isLoadingDebtPayments ? (
               <div className="text-center p-6 text-slate-400 text-xs">
                 <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
-                <span>Ödeme geçmişi yükleniyor...</span>
+                <span>{t.admin.modals.debtHistory.loading}</span>
               </div>
             ) : debtPayments.length === 0 ? (
               <div className="text-center p-6 text-slate-400 text-xs">
-                <span>Bu borca ait henüz ödeme kaydı bulunmuyor.</span>
+                <span>{t.admin.modals.debtHistory.empty}</span>
               </div>
             ) : (
               <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
@@ -4713,15 +4808,15 @@ export function AdminDashboard() {
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         <span className="font-bold text-emerald-600 text-sm">
-                          ₺{p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                          ₺{p.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                         </span>
                         {p.payment_method === 'cash' ? (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Nakit
+                            {t.admin.payments.methodCash}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                            Havale/EFT
+                            {t.admin.payments.methodTransfer}
                           </span>
                         )}
                         <span className="text-[10px] text-slate-400 font-mono">
@@ -4732,7 +4827,7 @@ export function AdminDashboard() {
                         <p className="text-[11px] text-slate-600 mt-0.5">{p.notes}</p>
                       )}
                       <span className="text-[10px] text-slate-400 block mt-0.5">
-                        Kaydeden: {p.recorded_by_name}
+                        {fmt(t.admin.modals.debtHistory.recordedBy, { name: p.recorded_by_name })}
                       </span>
                     </div>
 
@@ -4740,7 +4835,9 @@ export function AdminDashboard() {
                       onClick={() => {
                         if (
                           window.confirm(
-                            `₺${p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} tutarındaki bu ödemeyi silmek istediğinize emin misiniz? Kalan borç bakiyesi güncellenecektir.`
+                            fmt(t.admin.modals.debtHistory.deleteConfirm, {
+                              amount: p.amount.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                            })
                           )
                         ) {
                           deletePaymentMutation.mutate(p.id);
@@ -4748,7 +4845,7 @@ export function AdminDashboard() {
                       }}
                       disabled={deletePaymentMutation.isPending}
                       className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                      title="Ödemeyi Sil"
+                      title={t.admin.modals.debtHistory.deleteTitle}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -4766,7 +4863,7 @@ export function AdminDashboard() {
                 }}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-xs cursor-pointer"
               >
-                Kapat
+                {t.common.close}
               </button>
             </div>
           </div>
@@ -4780,7 +4877,7 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <TrendingDown className="w-5 h-5 text-rose-600" />
-                <h3 className="font-bold text-slate-900 text-sm">Yeni Masraf / Gider Kaydı Ekle</h3>
+                <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.expense.title}</h3>
               </div>
               <button
                 onClick={() => {
@@ -4804,11 +4901,11 @@ export function AdminDashboard() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!expenseForm.category_id) {
-                  setExpenseError('Lütfen bir masraf kategorisi seçin');
+                  setExpenseError(t.admin.modals.expense.selectCategoryError);
                   return;
                 }
                 if (expenseForm.amount <= 0) {
-                  setExpenseError('Masraf tutarı 0\'dan büyük olmalıdır');
+                  setExpenseError(t.admin.modals.expense.invalidAmountError);
                   return;
                 }
                 createExpenseMutation.mutate({
@@ -4820,16 +4917,16 @@ export function AdminDashboard() {
             >
               <div className="space-y-2">
                 <label className="block font-semibold text-slate-700">
-                  Fatura / Fiş Belgesi (PDF, JPEG, PNG, WEBP — yüklenince alanlar otomatik doldurulur)
+                  {t.admin.modals.expense.invoiceLabel}
                 </label>
                 <div>
                   {!expenseInvoiceFile ? (
                     <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-xl cursor-pointer bg-slate-50/50 hover:bg-blue-50/30 transition-colors">
                       <div className="flex items-center gap-2 text-slate-600 font-medium">
                         <Paperclip className="w-4 h-4 text-slate-400" />
-                        <span>Fiş veya fatura seçin (PDF, JPG, PNG, WEBP)</span>
+                        <span>{t.admin.modals.expense.uploadPrompt}</span>
                       </div>
-                      <span className="text-[10px] text-slate-400 mt-0.5">En fazla 2 MB &bull; Alanlar otomatik doldurulur</span>
+                      <span className="text-[10px] text-slate-400 mt-0.5">{t.admin.modals.expense.uploadHint}</span>
                       <input
                         ref={expenseFileInputRef}
                         type="file"
@@ -4840,7 +4937,7 @@ export function AdminDashboard() {
                           if (!file) return;
 
                           if (file.size > 2 * 1024 * 1024) {
-                            setExpenseError('Fatura dosyası 2 MB\'dan büyük olamaz.');
+                            setExpenseError(t.admin.modals.expense.fileTooLarge);
                             e.target.value = '';
                             return;
                           }
@@ -4849,7 +4946,7 @@ export function AdminDashboard() {
                           const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
                           const allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
                           if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-                            setExpenseError('Yalnızca PDF, JPEG, PNG veya WEBP formatında dosya yükleyebilirsiniz.');
+                            setExpenseError(t.admin.modals.expense.invalidFileType);
                             e.target.value = '';
                             return;
                           }
@@ -4870,7 +4967,9 @@ export function AdminDashboard() {
                           <p className="font-semibold text-slate-900 truncate">{expenseInvoiceFile.name}</p>
                           <p className="text-[11px] text-slate-500">
                             {(expenseInvoiceFile.size / 1024).toFixed(1)} KB &bull;{' '}
-                            {expenseInvoiceFile.name.toLowerCase().endsWith('.pdf') ? 'PDF Belgesi' : 'Görsel Belge'}
+                            {expenseInvoiceFile.name.toLowerCase().endsWith('.pdf')
+                              ? t.admin.modals.expense.filePdfTag
+                              : t.admin.modals.expense.fileImageTag}
                           </p>
                         </div>
                       </div>
@@ -4880,20 +4979,20 @@ export function AdminDashboard() {
                           onClick={() => void runExpenseInvoiceParse(expenseInvoiceFile)}
                           disabled={isParsingExpense}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-blue-700 bg-white hover:bg-blue-100 border border-blue-200 disabled:opacity-50 transition-colors cursor-pointer"
-                          title="Belgeyi tekrar oku"
+                          title={t.admin.modals.expense.reparseTitle}
                         >
                           {isParsingExpense ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <RotateCcw className="w-3.5 h-3.5" />
                           )}
-                          <span>Tekrar Oku</span>
+                          <span>{t.admin.modals.expense.reparseBtn}</span>
                         </button>
                         <button
                           type="button"
                           onClick={resetExpenseInvoiceState}
                           className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors cursor-pointer"
-                          title="Dosyayı Kaldır"
+                          title={t.admin.modals.expense.removeFileTitle}
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -4905,7 +5004,7 @@ export function AdminDashboard() {
                 {isParsingExpense && (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-medium">
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>Fiş/fatura okunuyor, alanlar otomatik dolduruluyor...</span>
+                    <span>{t.admin.modals.expense.parsingStatus}</span>
                   </div>
                 )}
 
@@ -4928,14 +5027,14 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Masraf Kategorisi *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.expense.categoryLabel}</label>
                 <select
                   required
                   value={expenseForm.category_id}
                   onChange={(e) => setExpenseForm({ ...expenseForm, category_id: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
                 >
-                  <option value="">-- Kategori Seçiniz --</option>
+                  <option value="">{t.admin.modals.expense.categoryPlaceholder}</option>
                   {expenseCategories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -4944,19 +5043,19 @@ export function AdminDashboard() {
                 </select>
                 {expenseCategories.length === 0 && (
                   <p className="text-[11px] text-amber-600 mt-1">
-                    Aktif kategori bulunamadı. Lütfen önce "Kategorileri Yönet" butonundan bir kategori ekleyin.
+                    {t.admin.modals.expense.noCategoriesHint}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Masraf Tutarı (₺) *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.expense.amountLabel}</label>
                 <input
                   type="number"
                   step="0.01"
                   min="0.01"
                   required
-                  placeholder="Örn: 850.00"
+                  placeholder={t.admin.modals.expense.amountPlaceholder}
                   value={expenseForm.amount || ''}
                   onChange={(e) => setExpenseForm({ ...expenseForm, amount: parseFloat(e.target.value) || 0 })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900"
@@ -4964,7 +5063,7 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Harcama Tarihi *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.expense.dateLabel}</label>
                 <input
                   type="date"
                   required
@@ -4975,11 +5074,11 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Açıklama / Detay *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.expense.descLabel}</label>
                 <input
                   type="text"
                   required
-                  placeholder="Örn: Mart ayı asansör periyodik bakım ücreti"
+                  placeholder={t.admin.modals.expense.descPlaceholder}
                   value={expenseForm.description}
                   onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
@@ -4987,10 +5086,10 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Fiş / Fatura / Makbuz No (Opsiyonel)</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.admin.modals.expense.receiptLabel}</label>
                 <input
                   type="text"
-                  placeholder="Örn: FT-2026-00342"
+                  placeholder={t.admin.modals.expense.receiptPlaceholder}
                   value={expenseForm.receipt_note || ''}
                   onChange={(e) => setExpenseForm({ ...expenseForm, receipt_note: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
@@ -5006,7 +5105,7 @@ export function AdminDashboard() {
                   }}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
                 >
-                  Vazgeç
+                  {t.admin.modals.expense.cancelBtn}
                 </button>
                 <button
                   type="submit"
@@ -5014,7 +5113,7 @@ export function AdminDashboard() {
                   className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {createExpenseMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Masrafı Kaydet</span>
+                  <span>{t.admin.modals.expense.submit}</span>
                 </button>
               </div>
             </form>
@@ -5029,7 +5128,7 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Tag className="w-5 h-5 text-blue-600" />
-                <h3 className="font-bold text-slate-900 text-sm">Masraf Kategorileri Yönetimi</h3>
+                <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.categories.title}</h3>
               </div>
               <button
                 onClick={() => {
@@ -5062,7 +5161,7 @@ export function AdminDashboard() {
               <input
                 type="text"
                 required
-                placeholder="Yeni kategori adı (örn: Bahçe Bakımı)..."
+                placeholder={t.admin.modals.categories.newPlaceholder}
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
                 className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
@@ -5077,19 +5176,19 @@ export function AdminDashboard() {
                 ) : (
                   <Plus className="w-3.5 h-3.5" />
                 )}
-                <span>Ekle</span>
+                <span>{t.admin.modals.categories.addBtn}</span>
               </button>
             </form>
 
-            {/* Kategori Listesi */}
+            {/* Category List */}
             <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
               <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1">
-                Kayıtlı Kategoriler ({allExpenseCategories.length})
+                {fmt(t.admin.modals.categories.listTitle, { count: allExpenseCategories.length })}
               </div>
 
               {allExpenseCategories.length === 0 ? (
                 <div className="text-center py-6 text-slate-400 text-xs">
-                  Henüz kategori tanımlanmamış.
+                  {t.admin.modals.categories.empty}
                 </div>
               ) : (
                 allExpenseCategories.map((cat) => (
@@ -5121,14 +5220,14 @@ export function AdminDashboard() {
                           disabled={updateCategoryMutation.isPending}
                           className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
                         >
-                          Kaydet
+                          {t.common.save}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingCategory(null)}
                           className="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-xs hover:bg-slate-300 cursor-pointer"
                         >
-                          İptal
+                          {t.common.cancel}
                         </button>
                       </div>
                     ) : (
@@ -5143,13 +5242,13 @@ export function AdminDashboard() {
                           </span>
                           {!cat.is_active && (
                             <span className="px-1.5 py-0.5 bg-slate-200 text-slate-600 rounded text-[10px] font-semibold">
-                              Pasif
+                              {t.admin.modals.categories.passiveBadge}
                             </span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          {/* Aktif/Pasif Toggle Butonu */}
+                          {/* Active/Inactive Toggle Button */}
                           <button
                             type="button"
                             onClick={() =>
@@ -5164,9 +5263,15 @@ export function AdminDashboard() {
                                 ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
                                 : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                             }`}
-                            title={cat.is_active ? 'Kategoriyi pasife al' : 'Kategoriyi aktifleştir'}
+                            title={
+                              cat.is_active
+                                ? t.admin.modals.categories.deactivateTitle
+                                : t.admin.modals.categories.activateTitle
+                            }
                           >
-                            {cat.is_active ? 'Pasife Al' : 'Aktifleştir'}
+                            {cat.is_active
+                              ? t.admin.modals.categories.deactivateBtn
+                              : t.admin.modals.categories.activateBtn}
                           </button>
 
                           {/* Edit Button */}
@@ -5174,18 +5279,18 @@ export function AdminDashboard() {
                             type="button"
                             onClick={() => setEditingCategory(cat)}
                             className="p-1.5 text-slate-500 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                            title="Kategori adını düzenle"
+                            title={t.admin.modals.categories.editTitle}
                           >
                             <FileText className="w-3.5 h-3.5" />
                           </button>
 
-                          {/* Sil Butonu */}
+                          {/* Delete Button */}
                           <button
                             type="button"
                             onClick={() => {
                               if (
                                 window.confirm(
-                                  `"${cat.name}" kategorisini silmek/kaldırmak istediğinize emin misiniz? Eğer bu kategoriye ait masraflar varsa kategori otomatik olarak pasife alınacaktır.`
+                                  fmt(t.admin.modals.categories.deleteConfirm, { name: cat.name })
                                 )
                               ) {
                                 deleteCategoryMutation.mutate(cat.id);
@@ -5193,7 +5298,7 @@ export function AdminDashboard() {
                             }}
                             disabled={deleteCategoryMutation.isPending}
                             className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                            title="Kategoriyi Sil"
+                            title={t.admin.modals.categories.deleteTitle}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -5215,7 +5320,7 @@ export function AdminDashboard() {
                 }}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-xs cursor-pointer"
               >
-                Kapat
+                {t.common.close}
               </button>
             </div>
           </div>
@@ -5229,7 +5334,7 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Landmark className="w-5 h-5 text-blue-600" />
-                <h3 className="font-bold text-slate-900 text-sm">Kasa Devir / Açılış Bakiyesi</h3>
+                <h3 className="font-bold text-slate-900 text-sm">{t.admin.modals.initialBalance.title}</h3>
               </div>
               <button
                 onClick={() => setIsInitialBalanceModalOpen(false)}
@@ -5240,8 +5345,7 @@ export function AdminDashboard() {
             </div>
 
             <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-              Sistemi kullanmaya başlamadan önceki mevcut banka hesabı veya nakit kasa bakiyesini buradan girebilirsiniz.
-              Bu tutar, sitenin toplam net kasa bakiyesine devreden başlangıç tutarı olarak dahil edilir.
+              {t.admin.modals.initialBalance.desc}
             </p>
 
             {initialBalanceError && (
@@ -5260,19 +5364,19 @@ export function AdminDashboard() {
             >
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Açılış / Devir Bakiyesi (₺) *
+                  {t.admin.modals.initialBalance.label}
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   required
-                  placeholder="Örn: 15000.00 veya borçlu devir için -2500.00"
+                  placeholder={t.admin.modals.initialBalance.placeholder}
                   value={isNaN(initialBalanceForm) ? '' : initialBalanceForm}
                   onChange={(e) => setInitialBalanceForm(parseFloat(e.target.value) || 0)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900"
                 />
                 <span className="text-[11px] text-slate-400 mt-1 block">
-                  Pozitif birikim (örn: 15000) veya kasa açığı/eksi bakiye (örn: -2500) girilebilir.
+                  {t.admin.modals.initialBalance.hint}
                 </span>
               </div>
 
@@ -5282,7 +5386,7 @@ export function AdminDashboard() {
                   onClick={() => setIsInitialBalanceModalOpen(false)}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
                 >
-                  Vazgeç
+                  {t.admin.modals.initialBalance.cancelBtn}
                 </button>
                 <button
                   type="submit"
@@ -5292,7 +5396,7 @@ export function AdminDashboard() {
                   {updateInitialBalanceMutation.isPending && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   )}
-                  <span>Bakiyeyi Kaydet</span>
+                  <span>{t.admin.modals.initialBalance.submit}</span>
                 </button>
               </div>
             </form>
@@ -5348,10 +5452,12 @@ export function AdminDashboard() {
               <Trash2 className="w-6 h-6" />
             </div>
             <h3 className="text-base font-bold text-slate-900 text-center mb-1">
-              Duyuruyu Sil
+              {t.admin.modals.deleteAnnouncement.title}
             </h3>
             <p className="text-xs text-slate-500 text-center mb-6 leading-relaxed">
-              "<strong className="text-slate-700">{announcementToDelete.title}</strong>" başlıklı duyuruyu silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+              {t.admin.modals.deleteAnnouncement.bodyBefore}
+              <strong className="text-slate-700">{announcementToDelete.title}</strong>
+              {t.admin.modals.deleteAnnouncement.bodyAfter}
             </p>
             <div className="flex items-center gap-3">
               <button
@@ -5359,7 +5465,7 @@ export function AdminDashboard() {
                 onClick={() => setAnnouncementToDelete(null)}
                 className="flex-1 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
               >
-                Vazgeç
+                {t.admin.modals.deleteAnnouncement.cancelBtn}
               </button>
               <button
                 type="button"
@@ -5368,7 +5474,7 @@ export function AdminDashboard() {
                 className="flex-1 py-2.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {deleteAnnouncementMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Duyuruyu Sil</span>
+                <span>{t.admin.modals.deleteAnnouncement.submit}</span>
               </button>
             </div>
           </div>
@@ -5385,8 +5491,8 @@ export function AdminDashboard() {
                   <Building className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 leading-tight">Yeni Site / Apartman Ekle</h3>
-                  <p className="text-xs text-slate-500">Yönetiminiz için yeni bir site alanı açın</p>
+                  <h3 className="text-base font-bold text-slate-900 leading-tight">{t.admin.modals.createSite.title}</h3>
+                  <p className="text-xs text-slate-500">{t.admin.modals.createSite.subtitle}</p>
                 </div>
               </div>
               <button
@@ -5405,7 +5511,7 @@ export function AdminDashboard() {
             <div className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-3.5 mb-5 flex items-start gap-2.5">
               <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
               <p className="text-xs text-indigo-900 leading-relaxed">
-                Oluşturduğunuz her yeni sitede 10 daireye kadar kullanım tamamen ücretsizdir. İstediğiniz kadar site ekleyebilir ve üst menüden siteleriniz arasında geçiş yapabilirsiniz.
+                {t.admin.modals.createSite.freeBanner}
               </p>
             </div>
 
@@ -5420,7 +5526,7 @@ export function AdminDashboard() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newSiteForm.name.trim()) {
-                  setCreateSiteError('Site adı zorunludur');
+                  setCreateSiteError(t.admin.modals.createSite.nameRequired);
                   return;
                 }
                 setCreateSiteError(null);
@@ -5433,27 +5539,27 @@ export function AdminDashboard() {
             >
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Site / Apartman Adı <span className="text-rose-500">*</span>
+                  {t.admin.modals.createSite.nameLabel}<span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={newSiteForm.name}
                   onChange={(e) => setNewSiteForm({ ...newSiteForm, name: e.target.value })}
-                  placeholder="Örn: Palmiye Apartmanı"
+                  placeholder={t.admin.modals.createSite.namePlaceholder}
                   className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Açık Adres (Opsiyonel)
+                  {t.admin.modals.createSite.addressLabel}
                 </label>
                 <textarea
                   rows={2}
                   value={newSiteForm.address}
                   onChange={(e) => setNewSiteForm({ ...newSiteForm, address: e.target.value })}
-                  placeholder="Mahalle, sokak, ilçe / il"
+                  placeholder={t.admin.modals.createSite.addressPlaceholder}
                   className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all resize-none"
                 />
               </div>
@@ -5468,7 +5574,7 @@ export function AdminDashboard() {
                   }}
                   className="flex-1 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
                 >
-                  Vazgeç
+                  {t.admin.modals.createSite.cancelBtn}
                 </button>
                 <button
                   type="submit"
@@ -5476,7 +5582,7 @@ export function AdminDashboard() {
                   className="flex-1 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 shadow-xs"
                 >
                   {createSiteMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Siteyi Oluştur</span>
+                  <span>{t.admin.modals.createSite.submit}</span>
                 </button>
               </div>
             </form>

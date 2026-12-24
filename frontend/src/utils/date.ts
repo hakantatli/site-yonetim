@@ -1,5 +1,5 @@
 /**
- * Turkish date and period formatting utilities.
+ * Date and period formatting utilities.
  */
 
 export const TURKISH_MONTH_NAMES = [
@@ -17,6 +17,25 @@ export const TURKISH_MONTH_NAMES = [
   'Aralık',
 ] as const;
 
+export const ENGLISH_MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+function getMonthNames(lang: 'tr' | 'en' = 'tr') {
+  return lang === 'en' ? ENGLISH_MONTH_NAMES : TURKISH_MONTH_NAMES;
+}
+
 /**
  * Formats YYYY-MM-DD or ISO date string to DD.MM.YYYY
  */
@@ -31,13 +50,16 @@ export function formatDateTR(dateStr?: string | null): string {
 }
 
 /**
- * Extracts and formats the period month and year into Turkish display (e.g. "Eylül 2026").
+ * Extracts and formats the period month and year (e.g. "Eylül 2026" or "September 2026").
  * Searches both dueMonth (e.g. "2026-09-01", "2026-09") and description (e.g. "09/2026", "2026-09").
  */
 export function formatPeriodMonthYear(
   dueMonth?: string | null,
-  description?: string | null
+  description?: string | null,
+  lang: 'tr' | 'en' = 'tr'
 ): string {
+  const monthNames = getMonthNames(lang);
+
   // 1. Try to extract from dueMonth
   if (dueMonth && typeof dueMonth === 'string') {
     const clean = dueMonth.trim().split('T')[0];
@@ -53,7 +75,7 @@ export function formatPeriodMonthYear(
         year >= 2000 &&
         year <= 2100
       ) {
-        return `${TURKISH_MONTH_NAMES[month - 1]} ${year}`;
+        return `${monthNames[month - 1]} ${year}`;
       }
     }
   }
@@ -65,7 +87,7 @@ export function formatPeriodMonthYear(
     if (mSlash) {
       const month = parseInt(mSlash[1], 10);
       const year = parseInt(mSlash[2], 10);
-      return `${TURKISH_MONTH_NAMES[month - 1]} ${year}`;
+      return `${monthNames[month - 1]} ${year}`;
     }
 
     // Check for YYYY-MM pattern (e.g., "2026-09")
@@ -73,7 +95,7 @@ export function formatPeriodMonthYear(
     if (mDash) {
       const year = parseInt(mDash[1], 10);
       const month = parseInt(mDash[2], 10);
-      return `${TURKISH_MONTH_NAMES[month - 1]} ${year}`;
+      return `${monthNames[month - 1]} ${year}`;
     }
 
     // Check for Turkish month name (e.g., "Eylül 2026")
@@ -82,10 +104,12 @@ export function formatPeriodMonthYear(
     );
     if (mTurkish) {
       const rawName = mTurkish[1];
-      const mName =
+      const normalized =
         rawName.charAt(0).toLocaleUpperCase('tr-TR') +
         rawName.slice(1).toLocaleLowerCase('tr-TR');
-      return mTurkish[2] ? `${mName} ${mTurkish[2]}` : mName;
+      const idx = TURKISH_MONTH_NAMES.indexOf(normalized as (typeof TURKISH_MONTH_NAMES)[number]);
+      const display = idx >= 0 ? monthNames[idx] : normalized;
+      return mTurkish[2] ? `${display} ${mTurkish[2]}` : display;
     }
   }
 

@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ownerApi, type CreateAdminPayload } from '../../api/owner';
 import { residentApi } from '../../api/resident';
 import { maskPhoneInput, cleanPhone, formatPhone } from '../../utils/phone';
+import { useI18n } from '../../i18n';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import {
   ArrowLeft,
   Users,
@@ -29,6 +31,7 @@ export function SiteDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t, locale, fmt } = useI18n();
 
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [adminForm, setAdminForm] = useState<CreateAdminPayload>({
@@ -81,7 +84,7 @@ export function SiteDetailPage() {
       ) {
         setAdminError((err as { response: { data: { error: string } } }).response.data.error);
       } else {
-        setAdminError('Yönetici eklenirken hata oluştu');
+        setAdminError(t.siteDetail.addAdminFailed);
       }
     },
   });
@@ -90,7 +93,7 @@ export function SiteDetailPage() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-slate-500">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
-        <span className="ml-3 text-sm">Site detayları yükleniyor...</span>
+        <span className="ml-3 text-sm">{t.siteDetail.loading}</span>
       </div>
     );
   }
@@ -98,13 +101,13 @@ export function SiteDetailPage() {
   if (error || !site) {
     return (
       <div className="min-h-screen bg-slate-50 p-6 flex flex-col items-center justify-center text-center">
-        <h2 className="text-xl font-bold text-slate-800 mb-2">Site Bulunamadı</h2>
-        <p className="text-sm text-slate-500 mb-4">Aradığınız site silinmiş veya mevcut değil.</p>
+        <h2 className="text-xl font-bold text-slate-800 mb-2">{t.siteDetail.notFoundTitle}</h2>
+        <p className="text-sm text-slate-500 mb-4">{t.siteDetail.notFoundDesc}</p>
         <button
           onClick={() => navigate('/owner/sites')}
           className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold hover:bg-blue-700"
         >
-          Site Listesine Dön
+          {t.siteDetail.backToList}
         </button>
       </div>
     );
@@ -114,7 +117,7 @@ export function SiteDetailPage() {
     e.preventDefault();
     const rawPhone = cleanPhone(adminForm.phone);
     if (!rawPhone || !adminForm.password.trim() || !adminForm.full_name.trim()) {
-      setAdminError('Ad Soyad, Telefon Numarası ve Şifre alanları zorunludur.');
+      setAdminError(t.siteDetail.adminRequiredError);
       return;
     }
     createAdminMutation.mutate({
@@ -142,23 +145,26 @@ export function SiteDetailPage() {
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-16">
       {/* Top Navbar */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
           <button
             onClick={() => navigate('/owner/sites')}
             className="flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors p-1 rounded-lg cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Tüm Siteler</span>
+            <span>{t.siteDetail.backToSites}</span>
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageSwitcher />
             {mySiteApt && (
               <button
                 onClick={() => navigate(`/resident/dashboard?site_id=${site.id}`)}
                 className="flex items-center gap-2 px-3.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl text-xs font-semibold border border-emerald-200 transition-colors cursor-pointer"
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>Malik Görünümü (No: {mySiteApt.door_number})</span>
+                <span className="hidden md:inline">
+                  {fmt(t.siteDetail.residentViewBtn, { door: mySiteApt.door_number })}
+                </span>
               </button>
             )}
             <button
@@ -166,7 +172,7 @@ export function SiteDetailPage() {
               className="flex items-center gap-2 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold border border-indigo-200 transition-colors cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Yönetici Olarak Giriş Yap</span>
+              <span>{t.siteDetail.manageSiteBtn}</span>
             </button>
           </div>
         </div>
@@ -188,7 +194,9 @@ export function SiteDetailPage() {
                       : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                   }`}
                 >
-                  {isFreeTier ? 'Ücretsiz Katman' : `Özel (${site.apartment_limit} Daire)`}
+                  {isFreeTier
+                    ? t.siteDetail.freeTierLabel
+                    : fmt(t.siteDetail.paidTierLabel, { limit: site.apartment_limit })}
                 </span>
               </div>
 
@@ -201,7 +209,11 @@ export function SiteDetailPage() {
                 )}
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Kayıt: {new Date(site.created_at).toLocaleDateString('tr-TR')}</span>
+                  <span>
+                    {fmt(t.siteDetail.registeredDate, {
+                      date: new Date(site.created_at).toLocaleDateString(locale),
+                    })}
+                  </span>
                 </span>
               </div>
             </div>
@@ -213,7 +225,7 @@ export function SiteDetailPage() {
                 className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Yönetici Ata</span>
+                <span>{t.siteDetail.addAdminBtn}</span>
               </button>
             </div>
           </div>
@@ -226,7 +238,7 @@ export function SiteDetailPage() {
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Daire Sayısı
+                {t.siteDetail.unitCountStat}
               </span>
               <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                 <Home className="w-4 h-4" />
@@ -237,7 +249,7 @@ export function SiteDetailPage() {
                 {site.apartment_count}
               </span>
               <span className="text-xs text-slate-400">
-                Limit: {site.apartment_limit}
+                {fmt(t.siteDetail.limitPrefix, { limit: site.apartment_limit })}
               </span>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -253,34 +265,34 @@ export function SiteDetailPage() {
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Blok Sayısı
+                {t.siteDetail.blockCountStat}
               </span>
               <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
                 <Layers className="w-4 h-4" />
               </div>
             </div>
             <span className="text-2xl font-bold text-slate-900">{site.block_count}</span>
-            <span className="text-xs text-slate-400 block mt-2">Blok tanımı</span>
+            <span className="text-xs text-slate-400 block mt-2">{t.siteDetail.blockDefinitionHint}</span>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Aktif Sakin
+                {t.siteDetail.activeResidentsStat}
               </span>
               <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <Users className="w-4 h-4" />
               </div>
             </div>
             <span className="text-2xl font-bold text-slate-900">{site.resident_count}</span>
-            <span className="text-xs text-slate-400 block mt-2">Kat maliki ve kiracı</span>
+            <span className="text-xs text-slate-400 block mt-2">{t.siteDetail.ownerTenantHint}</span>
           </div>
 
           {/* Apartment Limit Card (Editable by Owner) */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Daire Limiti (Owner)
+                {t.siteDetail.unitLimitOwnerStat}
               </span>
               <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
                 <Shield className="w-4 h-4" />
@@ -318,15 +330,15 @@ export function SiteDetailPage() {
                     setNewLimit(site.apartment_limit);
                     setIsEditingLimit(true);
                   }}
-                  className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 p-1 rounded-md"
+                  className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 p-1 rounded-md cursor-pointer"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
-                  <span>Değiştir</span>
+                  <span>{t.siteDetail.changeBtn}</span>
                 </button>
               </div>
             )}
             <span className="text-xs text-slate-400 block mt-2">
-              {isFreeTier ? '10 daireye kadar ücretsiz' : 'Özel ücretli paket'}
+              {isFreeTier ? t.siteDetail.freeUpTo10 : t.siteDetail.customPaidPlan}
             </span>
           </div>
         </div>
@@ -335,15 +347,15 @@ export function SiteDetailPage() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
-              <h2 className="font-bold text-slate-900 text-base">Atanmış Site Yöneticileri</h2>
-              <p className="text-xs text-slate-500">Bu sitenin yönetim paneline erişim yetkisi olan hesaplar</p>
+              <h2 className="font-bold text-slate-900 text-base">{t.siteDetail.adminsTitle}</h2>
+              <p className="text-xs text-slate-500">{t.siteDetail.adminsSubtitle}</p>
             </div>
             <button
               onClick={() => setIsAdminModalOpen(true)}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Yeni Yönetici</span>
+              <span>{t.siteDetail.newAdminBtn}</span>
             </button>
           </div>
 
@@ -352,16 +364,16 @@ export function SiteDetailPage() {
               <div className="w-12 h-12 rounded-xl bg-slate-50 text-slate-400 flex items-center justify-center mx-auto mb-3">
                 <Users className="w-6 h-6" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-800 mb-1">Henüz Yönetici Atanmadı</h3>
+              <h3 className="text-sm font-semibold text-slate-800 mb-1">{t.siteDetail.noAdminsTitle}</h3>
               <p className="text-xs text-slate-500 mb-4 max-w-sm mx-auto">
-                Bu site için bir yönetici hesabı oluşturarak site sakinlerini ve aidatlarını yönetmesini sağlayabilirsiniz.
+                {t.siteDetail.noAdmins}
               </p>
               <button
                 onClick={() => setIsAdminModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-xl hover:bg-blue-700 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Yönetici Ata</span>
+                <span>{t.siteDetail.addAdminBtn}</span>
               </button>
             </div>
           ) : (
@@ -391,7 +403,7 @@ export function SiteDetailPage() {
 
                   <div className="flex items-center gap-3">
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Aktif Yönetici
+                      {t.siteDetail.activeAdminBadge}
                     </span>
                   </div>
                 </div>
@@ -410,7 +422,7 @@ export function SiteDetailPage() {
                 <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                   <Plus className="w-4 h-4" />
                 </div>
-                <h3 className="font-bold text-slate-900">Yeni Site Yöneticisi Ata</h3>
+                <h3 className="font-bold text-slate-900">{t.siteDetail.addAdminModalTitle}</h3>
               </div>
               <button
                 onClick={() => setIsAdminModalOpen(false)}
@@ -429,7 +441,7 @@ export function SiteDetailPage() {
             <form onSubmit={handleAdminSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Ad Soyad *
+                  {t.siteDetail.adminNameLabel}
                 </label>
                 <div className="relative rounded-xl shadow-xs">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -438,7 +450,7 @@ export function SiteDetailPage() {
                   <input
                     type="text"
                     required
-                    placeholder="Örn: Ahmet Yılmaz"
+                    placeholder={t.siteDetail.adminNamePlaceholder}
                     value={adminForm.full_name}
                     onChange={(e) => setAdminForm({ ...adminForm, full_name: e.target.value })}
                     className="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
@@ -448,7 +460,7 @@ export function SiteDetailPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Telefon Numarası *
+                  {t.siteDetail.adminPhoneLabel}
                 </label>
                 <div className="relative rounded-xl shadow-xs">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -457,7 +469,7 @@ export function SiteDetailPage() {
                   <input
                     type="tel"
                     required
-                    placeholder="5XX XXX XX XX"
+                    placeholder={t.siteDetail.adminPhonePlaceholder}
                     value={adminForm.phone}
                     onChange={(e) => setAdminForm({ ...adminForm, phone: maskPhoneInput(e.target.value) })}
                     className="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
@@ -467,7 +479,7 @@ export function SiteDetailPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  E-posta Adresi (Opsiyonel)
+                  {t.siteDetail.adminEmailLabel}
                 </label>
                 <div className="relative rounded-xl shadow-xs">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -475,7 +487,7 @@ export function SiteDetailPage() {
                   </div>
                   <input
                     type="email"
-                    placeholder="yonetici@site.com"
+                    placeholder={t.siteDetail.adminEmailPlaceholder}
                     value={adminForm.email || ''}
                     onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
                     className="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
@@ -485,7 +497,7 @@ export function SiteDetailPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Şifre Belirle *
+                  {t.siteDetail.adminPasswordLabel}
                 </label>
                 <div className="relative rounded-xl shadow-xs">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -494,13 +506,13 @@ export function SiteDetailPage() {
                   <input
                     type="password"
                     required
-                    placeholder="••••••••"
+                    placeholder={t.siteDetail.adminPasswordPlaceholder}
                     value={adminForm.password}
                     onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
                     className="w-full pl-9 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">Yönetici sisteme bu telefon numarası ve şifre ile giriş yapacaktır.</p>
+                <p className="text-[11px] text-slate-400 mt-1">{t.siteDetail.adminPasswordHint}</p>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -509,7 +521,7 @@ export function SiteDetailPage() {
                   onClick={() => setIsAdminModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >
-                  İptal
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -519,10 +531,10 @@ export function SiteDetailPage() {
                   {createAdminMutation.isPending ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Kaydediliyor...</span>
+                      <span>{t.common.saving}</span>
                     </>
                   ) : (
-                    <span>Yöneticiyi Kaydet</span>
+                    <span>{t.siteDetail.addAdminSubmit}</span>
                   )}
                 </button>
               </div>

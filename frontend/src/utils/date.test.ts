@@ -40,4 +40,12 @@ describe('formatPeriodMonthYear', () => {
     expect(formatPeriodMonthYear(null, 'Genel Gider')).toBe('');
     expect(formatPeriodMonthYear(null, null)).toBe('');
   });
+
+  it('formats period month and year in English when lang is en', () => {
+    expect(formatPeriodMonthYear('2026-09-01', null, 'en')).toBe('September 2026');
+    expect(formatPeriodMonthYear('2026-01', null, 'en')).toBe('January 2026');
+    expect(
+      formatPeriodMonthYear(null, '08/2026 Water Consumption Charge', 'en')
+    ).toBe('August 2026');
+  });
 });

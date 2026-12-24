@@ -3,7 +3,13 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { paymentApi } from '../../api/payment';
 import { expenseApi } from '../../api/expense';
-import { formatDateTR, formatPeriodMonthYear, TURKISH_MONTH_NAMES } from '../../utils/date';
+import {
+  formatDateTR,
+  formatPeriodMonthYear,
+  TURKISH_MONTH_NAMES,
+  ENGLISH_MONTH_NAMES,
+} from '../../utils/date';
+import { useI18n } from '../../i18n';
 import {
   Printer,
   X,
@@ -29,6 +35,7 @@ export function MonthlyReportModal({
   siteName,
   siteId,
 }: MonthlyReportModalProps) {
+  const { t, language, locale, fmt } = useI18n();
   const [reportType, setReportType] = useState<'income' | 'expense'>(defaultType);
 
   useEffect(() => {
@@ -56,10 +63,7 @@ export function MonthlyReportModal({
     const year = parseInt(yearStr, 10);
     const month = parseInt(monthStr, 10);
 
-    const monthNames = [
-      'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-      'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-    ];
+    const monthNames = language === 'en' ? ENGLISH_MONTH_NAMES : TURKISH_MONTH_NAMES;
     const monthName = monthNames[month - 1] || '';
 
     const lastDay = new Date(year, month, 0).getDate();
@@ -75,7 +79,7 @@ export function MonthlyReportModal({
       monthLabel: `${monthName} ${year}`,
       periodLabel: `${startFormatted} — ${endFormatted}`,
     };
-  }, [selectedMonth]);
+  }, [selectedMonth, language]);
 
   // Query payments if income report
   const { data: payments = [], isLoading: isLoadingPayments } = useQuery({
@@ -123,19 +127,24 @@ export function MonthlyReportModal({
 
   const formattedIncomeRows = useMemo(() => {
     return payments.map((p, idx) => {
-      const aptText = `Daire ${p.block_name ? p.block_name + ' ' : ''}No: ${p.door_number}`;
+      const aptText = fmt(t.reports.aptPrefix, {
+        block: p.block_name ? `${p.block_name} ` : '',
+        door: p.door_number,
+      });
       const debtorName =
         p.debtor_full_name && !p.debtor_full_name.startsWith('Sistem Sahibi')
           ? p.debtor_full_name
           : 'Hakan Tatlı';
 
-      const periodStr = formatPeriodMonthYear(p.debt_due_month, p.debt_description);
+      const periodStr = formatPeriodMonthYear(p.debt_due_month, p.debt_description, language);
 
-      let debtLabel = 'Diğer Ödeme';
+      let debtLabel = t.reports.otherPayment;
       if (p.debt_type === 'monthly_due' || p.debt_type === 'routine') {
-        debtLabel = periodStr ? `${periodStr} Aidat Ödemesi` : 'Aidat Ödemesi';
+        debtLabel = periodStr
+          ? fmt(t.reports.duePaymentPeriod, { period: periodStr })
+          : t.reports.duePayment;
       } else if (p.debt_type === 'utility') {
-        let meterName = 'Fatura';
+        let meterName = t.reports.defaultBillLabel;
         if (p.debt_description) {
           const match = p.debt_description.match(
             /^(?:\d{2}\/\d{4}\s+|\d{4}-\d{2}\s+)?(.+?)\s+Tüketim Bedeli/i
@@ -146,20 +155,29 @@ export function MonthlyReportModal({
             meterName = p.debt_description;
           }
         }
-        const baseLabel = /fatura|ödeme/i.test(meterName) ? meterName : `${meterName} Faturası`;
+        const baseLabel = /fatura|ödeme|bill|payment/i.test(meterName)
+          ? meterName
+          : fmt(t.reports.billSuffix, { name: meterName });
         debtLabel = periodStr ? `${periodStr} ${baseLabel}` : baseLabel;
       } else if (p.debt_type === 'fixture') {
-        const cleanDesc = p.debt_description ? ` — ${p.debt_description}` : ' Ödemesi';
-        debtLabel = periodStr ? `${periodStr} Demirbaş${cleanDesc}` : `Demirbaş${cleanDesc}`;
+        const cleanDesc = p.debt_description ? ` — ${p.debt_description}` : t.reports.paymentSuffix;
+        debtLabel = periodStr
+          ? `${periodStr} ${t.reports.fixtureLabel}${cleanDesc}`
+          : `${t.reports.fixtureLabel}${cleanDesc}`;
       } else if (p.debt_type === 'investment') {
-        const cleanDesc = p.debt_description ? ` — ${p.debt_description}` : ' Ödemesi';
-        debtLabel = periodStr ? `${periodStr} Yatırım${cleanDesc}` : `Yatırım${cleanDesc}`;
+        const cleanDesc = p.debt_description ? ` — ${p.debt_description}` : t.reports.paymentSuffix;
+        debtLabel = periodStr
+          ? `${periodStr} ${t.reports.investmentLabel}${cleanDesc}`
+          : `${t.reports.investmentLabel}${cleanDesc}`;
       } else if (p.debt_description) {
-        debtLabel = periodStr && !p.debt_description.includes(periodStr)
-          ? `${periodStr} ${p.debt_description}`
-          : p.debt_description;
+        debtLabel =
+          periodStr && !p.debt_description.includes(periodStr)
+            ? `${periodStr} ${p.debt_description}`
+            : p.debt_description;
       } else {
-        debtLabel = periodStr ? `${periodStr} Ödeme` : 'Diğer Ödeme';
+        debtLabel = periodStr
+          ? fmt(t.reports.periodPayment, { period: periodStr })
+          : t.reports.otherPayment;
       }
 
       let noteText = p.notes || '';
@@ -169,7 +187,7 @@ export function MonthlyReportModal({
         !noteText.includes('Eksik Ödeme')
       ) {
         const shortfall = p.debt_total_amount - p.amount;
-        const shortfallTag = `[Eksik Ödeme: ₺${shortfall.toFixed(2)}]`;
+        const shortfallTag = fmt(t.reports.shortfallTag, { amount: shortfall.toFixed(2) });
         noteText = noteText ? `${shortfallTag} ${noteText}` : shortfallTag;
       }
 
@@ -179,30 +197,29 @@ export function MonthlyReportModal({
         date: formatDateTR(p.payment_date),
         aptText,
         debtorName,
-        detailSub: `${debtLabel}${noteText ? ` — Not: ${noteText}` : ''}`,
-        amountFormatted: `₺${p.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`,
+        detailSub: `${debtLabel}${noteText ? fmt(t.reports.notePrefix, { note: noteText }) : ''}`,
+        amountFormatted: `₺${p.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}`,
       };
     });
-  }, [payments]);
+  }, [payments, t, language, locale, fmt]);
 
   const formattedExpenseRows = useMemo(() => {
+    const monthNames = language === 'en' ? ENGLISH_MONTH_NAMES : TURKISH_MONTH_NAMES;
     return expenses.map((exp, idx) => {
-      let desc = exp.description?.trim() || 'Masraf kaydı';
+      let desc = exp.description?.trim() || t.reports.defaultExpenseDesc;
 
-      // Format raw "MM/YYYY" or "YYYY-MM" in description to Turkish month name
       desc = desc.replace(/\b(0[1-9]|1[0-2])\/(\d{4})\b/g, (_, m, y) => {
         const mIdx = parseInt(m, 10) - 1;
-        return `${TURKISH_MONTH_NAMES[mIdx]} ${y}`;
+        return `${monthNames[mIdx]} ${y}`;
       });
       desc = desc.replace(/\b(\d{4})-(0[1-9]|1[0-2])\b/g, (_, y, m) => {
         const mIdx = parseInt(m, 10) - 1;
-        return `${TURKISH_MONTH_NAMES[mIdx]} ${y}`;
+        return `${monthNames[mIdx]} ${y}`;
       });
 
-      // If description has no month mentioned and belongs to periodic items (bill, maintenance, dues, etc.), prepend month from expense_date
-      const hasMonth = /(?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)\s+\d{4}/i.test(desc);
-      if (!hasMonth && /fatura|bakım|aidat|tüketim|onarım|servis/i.test(`${exp.category_name} ${desc}`)) {
-        const expPeriod = formatPeriodMonthYear(exp.expense_date, '');
+      const hasMonth = /(?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık|January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}/i.test(desc);
+      if (!hasMonth && /fatura|bakım|aidat|tüketim|onarım|servis|bill|maintenance|dues|repair/i.test(`${exp.category_name} ${desc}`)) {
+        const expPeriod = formatPeriodMonthYear(exp.expense_date, '', language);
         if (expPeriod) {
           desc = `${expPeriod} ${desc}`;
         }
@@ -214,11 +231,11 @@ export function MonthlyReportModal({
         date: formatDateTR(exp.expense_date),
         category: `[${exp.category_name}]`,
         description: desc,
-        receipt: exp.receipt_note ? `(Fiş/Makbuz No: ${exp.receipt_note})` : '',
-        amountFormatted: `₺${exp.amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`,
+        receipt: exp.receipt_note ? fmt(t.reports.receiptSuffix, { receipt: exp.receipt_note }) : '',
+        amountFormatted: `₺${exp.amount.toLocaleString(locale, { minimumFractionDigits: 2 })}`,
       };
     });
-  }, [expenses]);
+  }, [expenses, t, language, locale, fmt]);
 
   const handlePrint = () => {
     const existingFrame = document.getElementById('monthly-report-print-iframe');
@@ -245,19 +262,17 @@ export function MonthlyReportModal({
     }
 
     const reportTitle =
-      reportType === 'income'
-        ? 'AYLIK GELİR (TAHSİLAT) RAPORU'
-        : 'AYLIK GİDER (MASRAF) RAPORU';
-    const totalFormatted = `₺${totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}`;
+      reportType === 'income' ? t.reports.incomeTitle : t.reports.expenseTitle;
+    const totalFormatted = `₺${totalAmount.toLocaleString(locale, { minimumFractionDigits: 2 })}`;
     const totalCount = reportType === 'income' ? formattedIncomeRows.length : formattedExpenseRows.length;
-    const todayStr = new Date().toLocaleDateString('tr-TR');
-    const nowFullStr = new Date().toLocaleString('tr-TR');
+    const todayStr = new Date().toLocaleDateString(locale);
+    const nowFullStr = new Date().toLocaleString(locale);
 
     let bodyHtml = '';
     if (reportType === 'income' && formattedIncomeRows.length === 0) {
-      bodyHtml = `<div class="empty">${escapeHtml(monthLabel)} dönemine ait kayıtlı tahsilat / gelir bulunamadı.</div>`;
+      bodyHtml = `<div class="empty">${escapeHtml(fmt(t.reports.emptyIncome, { month: monthLabel }))}</div>`;
     } else if (reportType === 'expense' && formattedExpenseRows.length === 0) {
-      bodyHtml = `<div class="empty">${escapeHtml(monthLabel)} dönemine ait kayıtlı harcama / masraf bulunamadı.</div>`;
+      bodyHtml = `<div class="empty">${escapeHtml(fmt(t.reports.emptyExpense, { month: monthLabel }))}</div>`;
     } else {
       const rowsHtml =
         reportType === 'income'
@@ -295,10 +310,10 @@ export function MonthlyReportModal({
         <table>
           <thead>
             <tr>
-              <th class="col-no">No</th>
-              <th class="col-date">Tarih</th>
-              <th class="col-detail">İşlem Detayı</th>
-              <th class="col-amount">Meblağ</th>
+              <th class="col-no">${escapeHtml(t.reports.thNo)}</th>
+              <th class="col-date">${escapeHtml(t.reports.thDate)}</th>
+              <th class="col-detail">${escapeHtml(t.reports.thDetail)}</th>
+              <th class="col-amount">${escapeHtml(t.reports.thAmount)}</th>
             </tr>
           </thead>
           <tbody>
@@ -306,19 +321,19 @@ export function MonthlyReportModal({
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="3" class="tfoot-label">GENEL TOPLAM (${totalCount} İşlem):</td>
+              <td colspan="3" class="tfoot-label">${escapeHtml(fmt(t.reports.grandTotal, { count: totalCount }))}</td>
               <td class="tfoot-amount">${escapeHtml(totalFormatted)}</td>
             </tr>
           </tfoot>
         </table>
         <div class="footer-note">
-          İşbu rapor ${escapeHtml(siteName)} kayıtları esas alınarak ${escapeHtml(nowFullStr)} tarihinde elektronik ortamda üretilmiştir.
+          ${escapeHtml(fmt(t.reports.footerNote, { site: siteName, datetime: nowFullStr }))}
         </div>
       `;
     }
 
     const html = `<!DOCTYPE html>
-<html lang="tr">
+<html lang="${language}">
 <head>
   <meta charset="UTF-8" />
   <title>${escapeHtml(siteName)} - ${escapeHtml(reportTitle)} (${escapeHtml(monthLabel)})</title>
@@ -543,18 +558,18 @@ export function MonthlyReportModal({
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">${escapeHtml(siteName)} YÖNETİMİ</h1>
-          <p class="brand-sub">Site Yönetim Kurulu Mali Raporu</p>
+          <h1 class="brand-title">${escapeHtml(fmt(t.reports.brandHeading, { site: siteName }))}</h1>
+          <p class="brand-sub">${escapeHtml(t.reports.brandSub)}</p>
         </div>
       </div>
       <div class="meta">
         <div class="month-badge">${escapeHtml(monthLabel.toUpperCase())}</div>
-        <div class="meta-date">Tarih: ${escapeHtml(todayStr)}</div>
+        <div class="meta-date">${escapeHtml(fmt(t.reports.dateLabel, { date: todayStr }))}</div>
       </div>
     </div>
     <div class="report-title-wrap">
       <h2 class="report-title">${escapeHtml(reportTitle)}</h2>
-      <div class="report-period">Rapor Dönemi: ${escapeHtml(periodLabel)}</div>
+      <div class="report-period">${escapeHtml(fmt(t.reports.periodLabel, { period: periodLabel }))}</div>
     </div>
   </div>
   ${bodyHtml}
@@ -585,9 +600,9 @@ export function MonthlyReportModal({
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                {reportType === 'income' ? 'Aylık Gelir (Tahsilat) Raporu' : 'Aylık Gider (Masraf) Raporu'}
+                {reportType === 'income' ? t.reports.modalIncomeTitle : t.reports.modalExpenseTitle}
               </h3>
-              <p className="text-[11px] text-slate-500">{siteName} — Yazdırma & PDF Çıktısı</p>
+              <p className="text-[11px] text-slate-500">{fmt(t.reports.modalSubtitle, { site: siteName })}</p>
             </div>
           </div>
 
@@ -601,7 +616,7 @@ export function MonthlyReportModal({
                   reportType === 'income' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Gelir Raporu
+                {t.reports.incomeTab}
               </button>
               <button
                 type="button"
@@ -610,7 +625,7 @@ export function MonthlyReportModal({
                   reportType === 'expense' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Gider Raporu
+                {t.reports.expenseTab}
               </button>
             </div>
 
@@ -631,13 +646,13 @@ export function MonthlyReportModal({
               onClick={handlePrint}
               disabled={isLoading}
               className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 transition-colors"
-              title="Yazdır veya PDF olarak kaydet"
+              title={t.reports.printTitle}
             >
               <Printer className="w-4 h-4" />
-              <span>Yazdır / PDF</span>
+              <span>{t.reports.printBtn}</span>
             </button>
 
-            {/* Kapat Butonu */}
+            {/* Close Button */}
             <button
               type="button"
               onClick={onClose}
@@ -663,9 +678,9 @@ export function MonthlyReportModal({
                   </div>
                   <div>
                     <h1 className="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 uppercase">
-                      {siteName} YÖNETİMİ
+                      {fmt(t.reports.brandHeading, { site: siteName })}
                     </h1>
-                    <p className="text-xs text-slate-500 font-medium">Site Yönetim Kurulu Mali Raporu</p>
+                    <p className="text-xs text-slate-500 font-medium">{t.reports.brandSub}</p>
                   </div>
                 </div>
 
@@ -674,17 +689,17 @@ export function MonthlyReportModal({
                     {monthLabel.toUpperCase()}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">
-                    Tarih: {new Date().toLocaleDateString('tr-TR')}
+                    {fmt(t.reports.dateLabel, { date: new Date().toLocaleDateString(locale) })}
                   </div>
                 </div>
               </div>
 
               <div className="text-center pt-2">
                 <h2 className="text-base sm:text-lg font-black uppercase tracking-wider text-slate-900">
-                  {reportType === 'income' ? 'AYLIK GELİR (TAHSİLAT) RAPORU' : 'AYLIK GİDER (MASRAF) RAPORU'}
+                  {reportType === 'income' ? t.reports.incomeTitle : t.reports.expenseTitle}
                 </h2>
                 <span className="text-xs font-medium text-slate-600">
-                  Rapor Dönemi: {periodLabel}
+                  {fmt(t.reports.periodLabel, { period: periodLabel })}
                 </span>
               </div>
             </div>
@@ -693,25 +708,25 @@ export function MonthlyReportModal({
             {isLoading ? (
               <div className="py-20 text-center text-slate-400">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-slate-600" />
-                <span className="text-xs font-medium">Rapor verileri hazırlanıyor...</span>
+                <span className="text-xs font-medium">{t.reports.loading}</span>
               </div>
             ) : reportType === 'income' && formattedIncomeRows.length === 0 ? (
               <div className="py-16 text-center text-slate-400 text-xs italic">
-                {monthLabel} dönemine ait kayıtlı tahsilat / gelir bulunamadı.
+                {fmt(t.reports.emptyIncome, { month: monthLabel })}
               </div>
             ) : reportType === 'expense' && formattedExpenseRows.length === 0 ? (
               <div className="py-16 text-center text-slate-400 text-xs italic">
-                {monthLabel} dönemine ait kayıtlı harcama / masraf bulunamadı.
+                {fmt(t.reports.emptyExpense, { month: monthLabel })}
               </div>
             ) : (
               <div>
                 <table className="w-full border-collapse text-xs text-left">
                   <thead>
                     <tr className="border-b-2 border-slate-900 bg-slate-50 text-[11px] font-bold text-slate-800 uppercase tracking-wider">
-                      <th className="py-2.5 px-3 w-12 text-center border-b border-slate-300">No</th>
-                      <th className="py-2.5 px-3 w-28 text-left border-b border-slate-300">Tarih</th>
-                      <th className="py-2.5 px-3 text-left border-b border-slate-300">İşlem Detayı</th>
-                      <th className="py-2.5 px-3 w-32 text-right border-b border-slate-300">Meblağ</th>
+                      <th className="py-2.5 px-3 w-12 text-center border-b border-slate-300">{t.reports.thNo}</th>
+                      <th className="py-2.5 px-3 w-28 text-left border-b border-slate-300">{t.reports.thDate}</th>
+                      <th className="py-2.5 px-3 text-left border-b border-slate-300">{t.reports.thDetail}</th>
+                      <th className="py-2.5 px-3 w-32 text-right border-b border-slate-300">{t.reports.thAmount}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -762,17 +777,22 @@ export function MonthlyReportModal({
                   <tfoot>
                     <tr className="border-t-2 border-slate-900 bg-slate-50 font-bold text-slate-900">
                       <td colSpan={3} className="py-3 px-3 text-right uppercase text-[11px] tracking-wider">
-                        GENEL TOPLAM ({reportType === 'income' ? formattedIncomeRows.length : formattedExpenseRows.length} İşlem):
+                        {fmt(t.reports.grandTotal, {
+                          count: reportType === 'income' ? formattedIncomeRows.length : formattedExpenseRows.length,
+                        })}
                       </td>
                       <td className="py-3 px-3 text-right font-black font-mono text-sm whitespace-nowrap">
-                        ₺{totalAmount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                        ₺{totalAmount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   </tfoot>
                 </table>
 
                 <div className="mt-8 text-center text-[10px] text-slate-400 italic">
-                  İşbu rapor {siteName} kayıtları esas alınarak {new Date().toLocaleString('tr-TR')} tarihinde elektronik ortamda üretilmiştir.
+                  {fmt(t.reports.footerNote, {
+                    site: siteName,
+                    datetime: new Date().toLocaleString(locale),
+                  })}
                 </div>
               </div>
             )}

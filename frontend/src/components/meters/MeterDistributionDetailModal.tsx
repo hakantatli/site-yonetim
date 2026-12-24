@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { meterApi } from '../../api/meter';
+import { useI18n } from '../../i18n';
 import {
   X,
   Gauge,
@@ -24,6 +25,7 @@ export function MeterDistributionDetailModal({
   siteId,
   siteName,
 }: MeterDistributionDetailModalProps) {
+  const { t, locale, fmt } = useI18n();
   const { data, isLoading } = useQuery({
     queryKey: ['admin', 'consumption-period-detail', siteId, periodId],
     queryFn: () => meterApi.getConsumptionPeriod(periodId!, siteId),
@@ -34,9 +36,9 @@ export function MeterDistributionDetailModal({
 
   const period = data?.period;
   const readings = [...(data?.readings || [])].sort((a, b) => {
-    const blockCompare = (a.block_name || '').localeCompare(b.block_name || '', 'tr', { numeric: true });
+    const blockCompare = (a.block_name || '').localeCompare(b.block_name || '', locale, { numeric: true });
     if (blockCompare !== 0) return blockCompare;
-    return a.door_number.localeCompare(b.door_number, 'tr', { numeric: true });
+    return a.door_number.localeCompare(b.door_number, locale, { numeric: true });
   });
 
   const handlePrint = () => {
@@ -54,7 +56,7 @@ export function MeterDistributionDetailModal({
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                Fatura Dağıtım ve Sayaç Dökümü
+                {t.meters.detail.title}
               </h3>
               <p className="text-[11px] text-slate-500">
                 {siteName} — {period?.meter_type_name} ({period?.period})
@@ -68,10 +70,10 @@ export function MeterDistributionDetailModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                title={period.invoice_file_name || 'Gelen Fatura Belgesini Görüntüle'}
+                title={period.invoice_file_name || t.meters.detail.invoiceTitle}
               >
                 <FileText className="w-3.5 h-3.5 text-blue-600" />
-                <span>Fatura Belgesi</span>
+                <span>{t.meters.detail.invoiceBtn}</span>
                 <ExternalLink className="w-3 h-3 text-blue-500" />
               </a>
             )}
@@ -81,7 +83,7 @@ export function MeterDistributionDetailModal({
               className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Printer className="w-3.5 h-3.5 text-slate-600" />
-              <span>Yazdır</span>
+              <span>{t.meters.detail.printBtn}</span>
             </button>
             <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
               <X className="w-4 h-4" />
@@ -93,45 +95,54 @@ export function MeterDistributionDetailModal({
         {isLoading ? (
           <div className="py-20 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-            <span className="text-xs">Detaylar yükleniyor...</span>
+            <span className="text-xs">{t.meters.detail.loading}</span>
           </div>
         ) : period ? (
           <div className="flex-1 overflow-y-auto space-y-4 pt-4 pr-1">
             {/* Bill and Main Meter Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-xs">
               <div>
-                <span className="text-[10px] text-slate-500 font-medium block">Hizmet Türü</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.detail.serviceType}</span>
                 <span className="font-bold text-slate-900">{period.meter_type_name}</span>
-                <span className="text-[10px] text-slate-400 block font-mono">Birim: {period.meter_type_unit}</span>
+                <span className="text-[10px] text-slate-400 block font-mono">
+                  {fmt(t.meters.detail.unitLabel, { unit: period.meter_type_unit })}
+                </span>
               </div>
 
               <div>
-                <span className="text-[10px] text-slate-500 font-medium block">Fatura Tutarı</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.detail.billAmount}</span>
                 <span className="font-extrabold text-slate-900 font-mono text-sm">
-                  ₺{period.total_bill_amount.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+                  ₺{period.total_bill_amount.toLocaleString(locale, { minimumFractionDigits: 2 })}
                 </span>
                 {period.bill_no && (
-                  <span className="text-[10px] text-slate-500 block">No: {period.bill_no}</span>
+                  <span className="text-[10px] text-slate-500 block">
+                    {fmt(t.meters.detail.billNo, { no: period.bill_no })}
+                  </span>
                 )}
               </div>
 
               <div>
-                <span className="text-[10px] text-slate-500 font-medium block">Birim Fiyat</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.detail.unitPrice}</span>
                 <span className="font-bold text-indigo-600 font-mono">
-                  ₺{period.unit_cost.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} / {period.meter_type_unit}
+                  ₺{period.unit_cost.toLocaleString(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} / {period.meter_type_unit}
                 </span>
                 <span className="text-[10px] text-slate-400 block font-mono">
-                  Fatura: {period.total_billed_consumption} {period.meter_type_unit}
+                  {fmt(t.meters.detail.billedConsumption, {
+                    value: period.total_billed_consumption,
+                    unit: period.meter_type_unit,
+                  })}
                 </span>
               </div>
 
               <div>
-                <span className="text-[10px] text-slate-500 font-medium block">Ortak Alan (Site Yönetimi)</span>
+                <span className="text-[10px] text-slate-500 font-medium block">{t.meters.detail.commonAreaTitle}</span>
                 <span className="font-bold text-slate-800 font-mono">
                   {period.common_area_consumption} {period.meter_type_unit}
                 </span>
                 <span className="text-[10px] text-amber-600 block font-mono font-medium">
-                  ₺{period.common_area_cost.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} (Site Gideri)
+                  {fmt(t.meters.detail.siteExpenseSuffix, {
+                    amount: period.common_area_cost.toLocaleString(locale, { minimumFractionDigits: 2 }),
+                  })}
                 </span>
               </div>
             </div>
@@ -141,14 +152,14 @@ export function MeterDistributionDetailModal({
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
                   <tr>
-                    <th className="py-2.5 px-3">Daire</th>
-                    <th className="py-2.5 px-3">Muhatap</th>
-                    <th className="py-2.5 px-3 text-right">İlk Endeks</th>
-                    <th className="py-2.5 px-3 text-right">Son Endeks</th>
-                    <th className="py-2.5 px-3 text-right">Tüketim</th>
-                    <th className="py-2.5 px-3 text-right">Ücret</th>
-                    <th className="py-2.5 px-3 text-right">Toplam Borç</th>
-                    <th className="py-2.5 px-3 text-center">Durum</th>
+                    <th className="py-2.5 px-3">{t.meters.detail.thApartment}</th>
+                    <th className="py-2.5 px-3">{t.meters.detail.thDebtor}</th>
+                    <th className="py-2.5 px-3 text-right">{t.meters.detail.thPrevReading}</th>
+                    <th className="py-2.5 px-3 text-right">{t.meters.detail.thCurrReading}</th>
+                    <th className="py-2.5 px-3 text-right">{t.meters.detail.thConsumption}</th>
+                    <th className="py-2.5 px-3 text-right">{t.meters.detail.thCharge}</th>
+                    <th className="py-2.5 px-3 text-right">{t.meters.detail.thTotalDebt}</th>
+                    <th className="py-2.5 px-3 text-center">{t.meters.detail.thStatus}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -159,7 +170,8 @@ export function MeterDistributionDetailModal({
                     return (
                       <tr key={r.id} className="hover:bg-slate-50/60 transition-colors">
                         <td className="py-2 px-3 font-bold text-slate-900">
-                          {r.block_name ? `${r.block_name} ` : ''}No: {r.door_number}
+                          {r.block_name ? `${r.block_name} ` : ''}
+                          {fmt(t.meters.detail.doorPrefix, { door: r.door_number })}
                         </td>
                         <td className="py-2 px-3 text-slate-600 truncate max-w-[140px]">
                           {r.debtor_full_name || '-'}
@@ -174,15 +186,17 @@ export function MeterDistributionDetailModal({
                           {r.consumption} {period.meter_type_unit}
                         </td>
                         <td className="py-2 px-3 text-right font-mono font-medium text-slate-700 whitespace-nowrap">
-                          ₺{r.individual_amount.toLocaleString('tr-TR', { minimumFractionDigits: r.individual_amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
+                          ₺{r.individual_amount.toLocaleString(locale, { minimumFractionDigits: r.individual_amount % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                         </td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
                           <div>
-                            ₺{totalDebt.toLocaleString('tr-TR', { minimumFractionDigits: totalDebt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
+                            ₺{totalDebt.toLocaleString(locale, { minimumFractionDigits: totalDebt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                           </div>
                           {previousDebt > 0 && (
                             <div className="text-[10px] text-amber-600 font-normal">
-                              (+₺{previousDebt.toLocaleString('tr-TR', { minimumFractionDigits: previousDebt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })} önceki)
+                              {fmt(t.meters.detail.previousSuffix, {
+                                amount: previousDebt.toLocaleString(locale, { minimumFractionDigits: previousDebt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 }),
+                              })}
                             </div>
                           )}
                         </td>
@@ -190,16 +204,16 @@ export function MeterDistributionDetailModal({
                           {r.debt_status === 'paid' ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                               <CheckCircle2 className="w-3 h-3" />
-                              Ödendi
+                              {t.meters.detail.statusPaid}
                             </span>
                           ) : r.debt_status === 'partial' ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                               <Clock className="w-3 h-3" />
-                              Kısmi
+                              {t.meters.detail.statusPartial}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
-                              Açık
+                              {t.meters.detail.statusOpen}
                             </span>
                           )}
                         </td>
@@ -218,7 +232,7 @@ export function MeterDistributionDetailModal({
             onClick={onClose}
             className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
           >
-            Kapat
+            {t.common.close}
           </button>
         </div>
       </div>
