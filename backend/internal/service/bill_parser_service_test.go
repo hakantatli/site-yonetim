@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/hakantatli/site-yonetim/internal/domain"
 )
 
 func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
@@ -271,6 +273,60 @@ func TestOpenRouterBillParserService_ParseBillPDF(t *testing.T) {
 		}
 		if !strings.Contains(bodyStr, "data:application/pdf;base64,") {
 			t.Fatalf("expected PDF data URI in request body, got %s", bodyStr)
+		}
+	})
+}
+
+func TestOpenRouterBillParserService_ParseExpense(t *testing.T) {
+	ctx := context.Background()
+	categories := []domain.ExpenseCategory{
+		{ID: "cat-1", Name: "Asansör Bakımı", IsActive: true},
+		{ID: "cat-2", Name: "Temizlik", IsActive: true},
+		{ID: "cat-3", Name: "Eski Kategori", IsActive: false},
+	}
+
+	t.Run("parses expense receipt image and matches active site category", func(t *testing.T) {
+		var capturedPrompt string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req openRouterChatRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			b, _ := json.Marshal(req)
+			capturedPrompt = string(b)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"category_name\":\"Asansör Bakımı\",\"amount\":\"1.450,25\",\"expense_date\":\"2026-12-20\",\"description\":\"Aralık ayı asansör bakımı\",\"receipt_note\":\"FT-2026-77\"}"}}]}`))
+		}))
+		defer server.Close()
+
+		svc := NewBillParserService(BillParserConfig{APIKey: "sk-or-test", BaseURL: server.URL})
+		jpegData := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F'}
+		parsed, err := svc.ParseExpense(ctx, "fis.jpg", jpegData, categories)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(capturedPrompt, "Asansör Bakımı") || strings.Contains(capturedPrompt, "Eski Kategori") {
+			t.Fatalf("expected only active categories in prompt, got %s", capturedPrompt)
+		}
+		if parsed.CategoryID == nil || *parsed.CategoryID != "cat-1" {
+			t.Fatalf("expected matched category cat-1, got %+v", parsed.CategoryID)
+		}
+		if parsed.Amount == nil || *parsed.Amount != 1450.25 {
+			t.Fatalf("unexpected amount: %+v", parsed.Amount)
+		}
+		if parsed.ExpenseDate == nil || *parsed.ExpenseDate != "2026-12-20" {
+			t.Fatalf("unexpected expense_date: %+v", parsed.ExpenseDate)
+		}
+		if parsed.ReceiptNote == nil || *parsed.ReceiptNote != "FT-2026-77" {
+			t.Fatalf("unexpected receipt_note: %+v", parsed.ReceiptNote)
+		}
+	})
+
+	t.Run("ignores invalid date and unmatched category name", func(t *testing.T) {
+		parsed, err := parseExpenseResponseJSON(`{"category_name":"Bilinmeyen","amount":0,"expense_date":"20/12/2026","description":"  "}`, categories)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if parsed.CategoryID != nil || parsed.Amount != nil || parsed.ExpenseDate != nil || parsed.Description != nil {
+			t.Fatalf("expected invalid fields to be nil, got %+v", parsed)
 		}
 	})
 }

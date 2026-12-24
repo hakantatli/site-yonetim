@@ -454,7 +454,71 @@ export function AdminDashboard() {
   });
   const [expenseInvoiceFile, setExpenseInvoiceFile] = useState<File | null>(null);
   const expenseFileInputRef = useRef<HTMLInputElement>(null);
+  const [isParsingExpense, setIsParsingExpense] = useState(false);
+  const [expenseParseMessage, setExpenseParseMessage] = useState<{ type: 'success' | 'warning'; text: string } | null>(null);
   const [expenseError, setExpenseError] = useState<string | null>(null);
+
+  const resetExpenseInvoiceState = () => {
+    setExpenseInvoiceFile(null);
+    setExpenseParseMessage(null);
+    setIsParsingExpense(false);
+    if (expenseFileInputRef.current) {
+      expenseFileInputRef.current.value = '';
+    }
+  };
+
+  const runExpenseInvoiceParse = async (file: File) => {
+    setIsParsingExpense(true);
+    setExpenseParseMessage(null);
+    try {
+      const parsed = await expenseApi.parseExpenseInvoice(file, siteIdQuery);
+      const filledFields: string[] = [];
+
+      setExpenseForm((prev) => {
+        const next = { ...prev };
+        if (parsed.category_id) {
+          next.category_id = parsed.category_id;
+          filledFields.push('kategori');
+        }
+        if (typeof parsed.amount === 'number' && parsed.amount > 0) {
+          next.amount = parsed.amount;
+          filledFields.push('tutar');
+        }
+        if (parsed.expense_date) {
+          next.expense_date = parsed.expense_date;
+          filledFields.push('tarih');
+        }
+        if (parsed.description) {
+          next.description = parsed.description;
+          filledFields.push('açıklama');
+        }
+        if (parsed.receipt_note) {
+          next.receipt_note = parsed.receipt_note;
+          filledFields.push('fiş/fatura no');
+        }
+        return next;
+      });
+
+      if (filledFields.length > 0) {
+        setExpenseParseMessage({
+          type: 'success',
+          text: `Belgeden doldurulan alanlar: ${filledFields.join(', ')}. Kaydetmeden önce kontrol edin.`,
+        });
+      } else {
+        setExpenseParseMessage({
+          type: 'warning',
+          text: 'Belge okundu ancak otomatik doldurulacak net alan bulunamadı. Lütfen alanları manuel girin.',
+        });
+      }
+    } catch (err: any) {
+      setExpenseParseMessage({
+        type: 'warning',
+        text: err.response?.data?.error || 'Belge otomatik okunamadı. Belge ekte kalır; alanları manuel doldurabilirsiniz.',
+      });
+    } finally {
+      setIsParsingExpense(false);
+    }
+  };
 
   // Category Management Modal State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -699,10 +763,7 @@ export function AdminDashboard() {
         description: '',
         receipt_note: '',
       });
-      setExpenseInvoiceFile(null);
-      if (expenseFileInputRef.current) {
-        expenseFileInputRef.current.value = '';
-      }
+      resetExpenseInvoiceState();
       setExpenseError(null);
       toast.success('Masraf kaydı başarıyla eklendi.');
     },
@@ -4724,8 +4785,7 @@ export function AdminDashboard() {
               <button
                 onClick={() => {
                   setIsExpenseModalOpen(false);
-                  setExpenseInvoiceFile(null);
-                  if (expenseFileInputRef.current) expenseFileInputRef.current.value = '';
+                  resetExpenseInvoiceState();
                 }}
                 className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
               >
@@ -4758,6 +4818,115 @@ export function AdminDashboard() {
               }}
               className="space-y-4 text-xs"
             >
+              <div className="space-y-2">
+                <label className="block font-semibold text-slate-700">
+                  Fatura / Fiş Belgesi (PDF, JPEG, PNG, WEBP — yüklenince alanlar otomatik doldurulur)
+                </label>
+                <div>
+                  {!expenseInvoiceFile ? (
+                    <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-xl cursor-pointer bg-slate-50/50 hover:bg-blue-50/30 transition-colors">
+                      <div className="flex items-center gap-2 text-slate-600 font-medium">
+                        <Paperclip className="w-4 h-4 text-slate-400" />
+                        <span>Fiş veya fatura seçin (PDF, JPG, PNG, WEBP)</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 mt-0.5">En fazla 2 MB &bull; Alanlar otomatik doldurulur</span>
+                      <input
+                        ref={expenseFileInputRef}
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,application/pdf"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+
+                          if (file.size > 2 * 1024 * 1024) {
+                            setExpenseError('Fatura dosyası 2 MB\'dan büyük olamaz.');
+                            e.target.value = '';
+                            return;
+                          }
+
+                          const ext = file.name.split('.').pop()?.toLowerCase() || '';
+                          const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+                          const allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+                          if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
+                            setExpenseError('Yalnızca PDF, JPEG, PNG veya WEBP formatında dosya yükleyebilirsiniz.');
+                            e.target.value = '';
+                            return;
+                          }
+
+                          setExpenseError(null);
+                          setExpenseInvoiceFile(file);
+                          void runExpenseInvoiceParse(file);
+                        }}
+                      />
+                    </label>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 p-3 bg-blue-50/60 border border-blue-200/80 rounded-xl">
+                      <div className="flex items-center gap-2.5 overflow-hidden">
+                        <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div className="truncate">
+                          <p className="font-semibold text-slate-900 truncate">{expenseInvoiceFile.name}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {(expenseInvoiceFile.size / 1024).toFixed(1)} KB &bull;{' '}
+                            {expenseInvoiceFile.name.toLowerCase().endsWith('.pdf') ? 'PDF Belgesi' : 'Görsel Belge'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void runExpenseInvoiceParse(expenseInvoiceFile)}
+                          disabled={isParsingExpense}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-blue-700 bg-white hover:bg-blue-100 border border-blue-200 disabled:opacity-50 transition-colors cursor-pointer"
+                          title="Belgeyi tekrar oku"
+                        >
+                          {isParsingExpense ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          )}
+                          <span>Tekrar Oku</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={resetExpenseInvoiceState}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                          title="Dosyayı Kaldır"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {isParsingExpense && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-medium">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>Fiş/fatura okunuyor, alanlar otomatik dolduruluyor...</span>
+                  </div>
+                )}
+
+                {!isParsingExpense && expenseParseMessage && (
+                  <div
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] font-medium ${
+                      expenseParseMessage.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {expenseParseMessage.type === 'success' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    ) : (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    )}
+                    <span>{expenseParseMessage.text}</span>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Masraf Kategorisi *</label>
                 <select
@@ -4828,92 +4997,12 @@ export function AdminDashboard() {
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Fatura / Fiş Belgesi (PDF veya JPEG, Maks. 2MB)
-                </label>
-                <div className="mt-1">
-                  {!expenseInvoiceFile ? (
-                    <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-xl cursor-pointer bg-slate-50/50 hover:bg-blue-50/30 transition-colors">
-                      <div className="flex items-center gap-2 text-slate-600 font-medium">
-                        <Paperclip className="w-4 h-4 text-slate-400" />
-                        <span>Fatura dosyası seçin (PDF, JPG, JPEG)</span>
-                      </div>
-                      <span className="text-[10px] text-slate-400 mt-0.5">En fazla 2 MB</span>
-                      <input
-                        ref={expenseFileInputRef}
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,image/jpeg,application/pdf"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-
-                          // Max 2MB = 2 * 1024 * 1024 bytes
-                          if (file.size > 2 * 1024 * 1024) {
-                            setExpenseError('Fatura dosyası 2 MB\'dan büyük olamaz.');
-                            e.target.value = '';
-                            return;
-                          }
-
-                          const ext = file.name.split('.').pop()?.toLowerCase();
-                          const isAllowed =
-                            file.type === 'application/pdf' ||
-                            file.type === 'image/jpeg' ||
-                            ext === 'pdf' ||
-                            ext === 'jpg' ||
-                            ext === 'jpeg';
-
-                          if (!isAllowed) {
-                            setExpenseError('Yalnızca PDF veya JPEG formatında dosya yükleyebilirsiniz.');
-                            e.target.value = '';
-                            return;
-                          }
-
-                          setExpenseError(null);
-                          setExpenseInvoiceFile(file);
-                        }}
-                      />
-                    </label>
-                  ) : (
-                    <div className="flex items-center justify-between p-3 bg-blue-50/60 border border-blue-200/80 rounded-xl">
-                      <div className="flex items-center gap-2.5 overflow-hidden">
-                        <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
-                          <FileText className="w-4 h-4" />
-                        </div>
-                        <div className="truncate">
-                          <p className="font-semibold text-slate-900 truncate">{expenseInvoiceFile.name}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {(expenseInvoiceFile.size / 1024).toFixed(1)} KB &bull;{' '}
-                            {expenseInvoiceFile.name.toLowerCase().endsWith('.pdf') ? 'PDF Belgesi' : 'JPEG Görsel'}
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExpenseInvoiceFile(null);
-                          if (expenseFileInputRef.current) {
-                            expenseFileInputRef.current.value = '';
-                          }
-                        }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition-colors cursor-pointer"
-                        title="Dosyayı Kaldır"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => {
                     setIsExpenseModalOpen(false);
-                    setExpenseInvoiceFile(null);
-                    if (expenseFileInputRef.current) expenseFileInputRef.current.value = '';
+                    resetExpenseInvoiceState();
                   }}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
                 >

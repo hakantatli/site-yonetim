@@ -9,6 +9,7 @@ import type {
   ExpenseListResponse,
   TreasurySummary,
   UpdateInitialBalancePayload,
+  ParsedExpenseData,
 } from '../types/expense';
 
 const getBaseUrl = (siteId?: string) => (siteId ? `/sites/${siteId}/admin` : '/admin');
@@ -98,6 +99,20 @@ export const expenseApi = {
     if (siteId) params.append('siteId', siteId);
     const queryString = params.toString() ? `?${params.toString()}` : '';
     return `/api/v1${base}/expenses/${expenseId}/invoice${queryString}`;
+  },
+
+  parseExpenseInvoice: async (file: File, siteId?: string): Promise<ParsedExpenseData> => {
+    const base = getBaseUrl(siteId);
+    const formData = new FormData();
+    formData.append('invoice', file);
+    const { data } = await apiClient.post<ParsedExpenseData>(`${base}/expenses/parse-invoice`, formData, {
+      params: siteId ? { siteId } : undefined,
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 60000,
+    });
+    return data;
   },
 
   deleteExpense: async (id: string, siteId?: string): Promise<{ message: string }> => {

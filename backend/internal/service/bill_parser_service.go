@@ -69,8 +69,24 @@ Kurallar:
 - Çok zamanlı elektrik faturalarında (T1/T2/T3) tekil toplam endeks yoksa ana sayaç ilk/son endeksi için null döndür.
 - İlk/son endeks yerine tüketim farkı yazma; yalnızca gerçek sayaç okuma değerlerini döndür.`
 
+const expenseParserSystemPrompt = `Sen apartman ve site yönetimi gider fişlerinden / faturalarından yapılandırılmış veri çıkaran bir ayrıştırma motorusun.
+
+Kurallar:
+- Yalnızca tek bir geçerli JSON nesnesi döndür; markdown kod bloğu veya açıklama metni ekleme.
+- Belgede açıkça görünmeyen veya emin olmadığın alanlar için null döndür, değer uydurma.
+- Sayısal alanlarda ondalık ayırıcı olarak nokta (.) kullan, binlik ayırıcı kullanma (örnek: 850.50).
+- Çıkarılacak JSON şeması:
+{
+  "category_name": "aşağıdaki aktif kategori listesinden en uygun olanın birebir adı veya null",
+  "amount": "toplam ödenecek tutar (sayı) veya null",
+  "expense_date": "YYYY-MM-DD formatında fiş/fatura tarihi veya null",
+  "description": "tedarikçi/işlem bilgisini içeren kısa Türkçe açıklama (ör. Asansör aylık bakım faturası) veya null",
+  "receipt_note": "fatura/fiş/makbuz numarası veya null"
+}`
+
 type BillParserService interface {
 	ParseBill(ctx context.Context, fileName string, fileData []byte) (*domain.ParsedBillData, error)
+	ParseExpense(ctx context.Context, fileName string, fileData []byte, categories []domain.ExpenseCategory) (*domain.ParsedExpenseData, error)
 }
 
 type BillParserConfig struct {
@@ -209,12 +225,91 @@ func (s *openRouterBillParserService) ParseBill(ctx context.Context, fileName st
 		}
 	}
 
-	body, err := s.callOpenRouterWithFallback(ctx, cleanName, detectedType, fileData)
+	body, err := s.callOpenRouterWithFallback(
+		ctx,
+		cleanName,
+		detectedType,
+		fileData,
+		billParserSystemPrompt,
+		"Bu fatura belgesinden dönem, fatura tarihi, fatura no, toplam tutar, ana sayaç ilk/son endeks ve hizmet türü bilgilerini JSON olarak çıkar.",
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	return parseBillResponseJSON(body)
+}
+
+func (s *openRouterBillParserService) ParseExpense(
+	ctx context.Context,
+	fileName string,
+	fileData []byte,
+	categories []domain.ExpenseCategory,
+) (*domain.ParsedExpenseData, error) {
+	if s.apiKey == "" {
+		return nil, ErrBillParserNotConfigured
+	}
+
+	var namePtr *string
+	cleanName := strings.TrimSpace(fileName)
+	if cleanName != "" {
+		namePtr = &cleanName
+	}
+
+	detectedType, err := validateInvoiceFile(namePtr, fileData)
+	if err != nil {
+		return nil, err
+	}
+	if cleanName == "" {
+		cleanName = defaultFileNameForMIME(detectedType)
+	}
+
+	userPrompt := buildExpenseUserPrompt(categories)
+	body, err := s.callOpenRouterWithFallback(
+		ctx,
+		cleanName,
+		detectedType,
+		fileData,
+		expenseParserSystemPrompt,
+		userPrompt,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return parseExpenseResponseJSON(body, categories)
+}
+
+func defaultFileNameForMIME(mimeType string) string {
+	switch mimeType {
+	case "application/pdf":
+		return "fatura.pdf"
+	case "image/png":
+		return "fatura.png"
+	case "image/webp":
+		return "fatura.webp"
+	default:
+		return "fatura.jpg"
+	}
+}
+
+func buildExpenseUserPrompt(categories []domain.ExpenseCategory) string {
+	if len(categories) == 0 {
+		return "Bu gider fişi/faturasından tutar, tarih, açıklama, fiş/fatura numarası bilgilerini JSON olarak çıkar."
+	}
+	names := make([]string, 0, len(categories))
+	for _, c := range categories {
+		if c.IsActive && strings.TrimSpace(c.Name) != "" {
+			names = append(names, strings.TrimSpace(c.Name))
+		}
+	}
+	if len(names) == 0 {
+		return "Bu gider fişi/faturasından tutar, tarih, açıklama, fiş/fatura numarası bilgilerini JSON olarak çıkar."
+	}
+	return fmt.Sprintf(
+		"Aktif masraf kategorileri: [%s]. Bu gider fişi/faturasından uygun category_name (listedeki isimlerden birebir biri), tutar, tarih, açıklama ve fiş/fatura numarası bilgilerini JSON olarak çıkar.",
+		strings.Join(names, ", "),
+	)
 }
 
 func (s *openRouterBillParserService) buildModelChain(mimeType string) []string {
@@ -238,7 +333,12 @@ func (s *openRouterBillParserService) buildModelChain(mimeType string) []string 
 	return chain
 }
 
-func (s *openRouterBillParserService) callOpenRouterWithFallback(ctx context.Context, fileName, mimeType string, fileData []byte) (string, error) {
+func (s *openRouterBillParserService) callOpenRouterWithFallback(
+	ctx context.Context,
+	fileName, mimeType string,
+	fileData []byte,
+	systemPrompt, userPrompt string,
+) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, billParserTotalTimeout)
 	defer cancel()
 
@@ -254,7 +354,7 @@ func (s *openRouterBillParserService) callOpenRouterWithFallback(ctx context.Con
 			break
 		}
 
-		content, err := s.callOpenRouterModel(ctx, model, fileName, mimeType, fileData)
+		content, err := s.callOpenRouterModel(ctx, model, fileName, mimeType, fileData, systemPrompt, userPrompt)
 		if err == nil {
 			return content, nil
 		}
@@ -280,7 +380,12 @@ func (s *openRouterBillParserService) callOpenRouterWithFallback(ctx context.Con
 	return "", ErrBillParserFailed
 }
 
-func (s *openRouterBillParserService) callOpenRouterModel(ctx context.Context, model, fileName, mimeType string, fileData []byte) (string, error) {
+func (s *openRouterBillParserService) callOpenRouterModel(
+	ctx context.Context,
+	model, fileName, mimeType string,
+	fileData []byte,
+	systemPrompt, userPrompt string,
+) (string, error) {
 	dataURI := "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(fileData)
 
 	var mediaPart openRouterContentPart
@@ -317,14 +422,14 @@ func (s *openRouterBillParserService) callOpenRouterModel(ctx context.Context, m
 		Messages: []openRouterMessage{
 			{
 				Role:    "system",
-				Content: billParserSystemPrompt,
+				Content: systemPrompt,
 			},
 			{
 				Role: "user",
 				Content: []openRouterContentPart{
 					{
 						Type: "text",
-						Text: "Bu fatura belgesinden dönem, fatura tarihi, fatura no, toplam tutar, ana sayaç ilk/son endeks ve hizmet türü bilgilerini JSON olarak çıkar.",
+						Text: userPrompt,
 					},
 					mediaPart,
 				},
@@ -453,6 +558,75 @@ func parseBillResponseJSON(rawContent string) (*domain.ParsedBillData, error) {
 	}
 
 	return result, nil
+}
+
+func parseExpenseResponseJSON(rawContent string, categories []domain.ExpenseCategory) (*domain.ParsedExpenseData, error) {
+	jsonStr := extractJSONObject(rawContent)
+	if jsonStr == "" {
+		slog.Warn("expense parser output missing json object", "raw", truncateForLog([]byte(rawContent)))
+		return nil, ErrBillParserFailed
+	}
+
+	var raw struct {
+		CategoryName *string `json:"category_name"`
+		Amount       any     `json:"amount"`
+		ExpenseDate  *string `json:"expense_date"`
+		Description  *string `json:"description"`
+		ReceiptNote  *string `json:"receipt_note"`
+	}
+	if err := json.Unmarshal([]byte(jsonStr), &raw); err != nil {
+		slog.Warn("expense parser failed to decode json", "error", err, "json", truncateForLog([]byte(jsonStr)))
+		return nil, ErrBillParserFailed
+	}
+
+	result := &domain.ParsedExpenseData{
+		Amount:      parseNonNegativeNumber(raw.Amount),
+		Description: trimOptionalString(raw.Description),
+		ReceiptNote: trimOptionalString(raw.ReceiptNote),
+	}
+	if result.Amount != nil && *result.Amount == 0 {
+		result.Amount = nil
+	}
+
+	if d := trimOptionalString(raw.ExpenseDate); d != nil {
+		if _, err := time.Parse("2006-01-02", *d); err == nil {
+			result.ExpenseDate = d
+		}
+	}
+
+	if matched := matchExpenseCategory(trimOptionalString(raw.CategoryName), categories); matched != nil {
+		id := matched.ID
+		name := matched.Name
+		result.CategoryID = &id
+		result.CategoryName = &name
+	}
+
+	return result, nil
+}
+
+func matchExpenseCategory(hint *string, categories []domain.ExpenseCategory) *domain.ExpenseCategory {
+	if hint == nil {
+		return nil
+	}
+	target := strings.ToLower(strings.TrimSpace(*hint))
+	for i := range categories {
+		if !categories[i].IsActive {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(categories[i].Name)) == target {
+			return &categories[i]
+		}
+	}
+	for i := range categories {
+		if !categories[i].IsActive {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSpace(categories[i].Name))
+		if name != "" && (strings.Contains(name, target) || strings.Contains(target, name)) {
+			return &categories[i]
+		}
+	}
+	return nil
 }
 
 func extractJSONObject(s string) string {

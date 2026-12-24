@@ -103,3 +103,12 @@ type UpdateInitialBalanceRequest struct {
 	InitialBalance float64 `json:"initial_balance"`
 }
 
+type ParsedExpenseData struct {
+	CategoryID   *string  `json:"category_id,omitempty"`
+	CategoryName *string  `json:"category_name,omitempty"`
+	Amount       *float64 `json:"amount,omitempty"`
+	ExpenseDate  *string  `json:"expense_date,omitempty"`
+	Description  *string  `json:"description,omitempty"`
+	ReceiptNote  *string  `json:"receipt_note,omitempty"`
+}
+

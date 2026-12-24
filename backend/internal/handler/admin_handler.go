@@ -113,6 +113,7 @@ func (h *AdminHandler) Routes() chi.Router {
 	// Expenses
 	r.Get("/expenses", h.ListExpenses)
 	r.Post("/expenses", h.CreateExpense)
+	r.Post("/expenses/parse-invoice", h.ParseExpenseInvoice)
 	r.Get("/expenses/{id}/invoice", h.GetExpenseInvoice)
 	r.Delete("/expenses/{id}", h.DeleteExpense)
 
@@ -1456,55 +1457,95 @@ func (h *AdminHandler) DeleteConsumptionPeriod(w http.ResponseWriter, r *http.Re
 	respondJSON(w, http.StatusOK, map[string]string{"message": "faturalandırma oturumu ve ilişkili borçlar başarıyla silindi"})
 }
 
-func (h *AdminHandler) ParseMeterInvoice(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.getSiteID(r); err != nil {
-		respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
-		return
-	}
+func (h *AdminHandler) readUploadedInvoice(w http.ResponseWriter, r *http.Request) (string, []byte, bool) {
 	if h.billParserService == nil {
 		respondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": service.ErrBillParserNotConfigured.Error()})
-		return
+		return "", nil, false
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, 3*1024*1024)
 	if err := r.ParseMultipartForm(3 * 1024 * 1024); err != nil {
 		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "dosya boyutu en fazla 2 MB olabilir veya form geçersiz"})
-		return
+		return "", nil, false
 	}
 
 	file, fileHeader, err := r.FormFile("invoice")
 	if err != nil || file == nil {
 		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "lütfen bir fatura PDF veya görsel dosyası seçin"})
-		return
+		return "", nil, false
 	}
 	defer file.Close()
 
 	if fileHeader.Size > service.MaxInvoiceFileSize {
 		respondJSON(w, http.StatusBadRequest, map[string]string{"error": service.ErrInvoiceFileTooLarge.Error()})
-		return
+		return "", nil, false
 	}
 
 	fileBytes, err := io.ReadAll(file)
 	if err != nil {
 		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "dosya okunamadı"})
+		return "", nil, false
+	}
+
+	return fileHeader.Filename, fileBytes, true
+}
+
+func respondBillParserError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, service.ErrBillParserNotConfigured):
+		respondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrInvoiceFileTooLarge),
+		errors.Is(err, service.ErrInvalidInvoiceFileType):
+		respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrBillParserRateLimited):
+		respondJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+	case errors.Is(err, service.ErrBillParserTimeout):
+		respondJSON(w, http.StatusGatewayTimeout, map[string]string{"error": err.Error()})
+	default:
+		respondJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+	}
+}
+
+func (h *AdminHandler) ParseExpenseInvoice(w http.ResponseWriter, r *http.Request) {
+	siteID, err := h.getSiteID(r)
+	if err != nil {
+		respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
 
-	parsed, err := h.billParserService.ParseBill(r.Context(), fileHeader.Filename, fileBytes)
+	fileName, fileBytes, ok := h.readUploadedInvoice(w, r)
+	if !ok {
+		return
+	}
+
+	categories, err := h.expenseService.ListCategories(r.Context(), siteID, true)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrBillParserNotConfigured):
-			respondJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
-		case errors.Is(err, service.ErrInvoiceFileTooLarge),
-			errors.Is(err, service.ErrInvalidInvoiceFileType):
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		case errors.Is(err, service.ErrBillParserRateLimited):
-			respondJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
-		case errors.Is(err, service.ErrBillParserTimeout):
-			respondJSON(w, http.StatusGatewayTimeout, map[string]string{"error": err.Error()})
-		default:
-			respondJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-		}
+		categories = nil
+	}
+
+	parsed, err := h.billParserService.ParseExpense(r.Context(), fileName, fileBytes, categories)
+	if err != nil {
+		respondBillParserError(w, err)
+		return
+	}
+
+	respondJSON(w, http.StatusOK, parsed)
+}
+
+func (h *AdminHandler) ParseMeterInvoice(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.getSiteID(r); err != nil {
+		respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
+
+	fileName, fileBytes, ok := h.readUploadedInvoice(w, r)
+	if !ok {
+		return
+	}
+
+	parsed, err := h.billParserService.ParseBill(r.Context(), fileName, fileBytes)
+	if err != nil {
+		respondBillParserError(w, err)
 		return
 	}
 

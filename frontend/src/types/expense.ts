@@ -92,3 +92,12 @@ export interface UpdateInitialBalancePayload {
   initial_balance: number;
 }
 
+export interface ParsedExpenseData {
+  category_id?: string | null;
+  category_name?: string | null;
+  amount?: number | null;
+  expense_date?: string | null;
+  description?: string | null;
+  receipt_note?: string | null;
+}
+
