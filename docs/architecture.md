@@ -1,128 +1,129 @@
-# Sistem Mimarisi (Architecture)
+# System Architecture
 
-Bu belge, Site Yönetim Uygulamasının (Bina Portal) genel sistem mimarisini, monorepo organizasyonunu, katmanlar arası veri akışını ve güvenlik modelini açıklar.
-
----
-
-## 1. Genel Bakış ve Teknoloji Yığını
-
-Uygulama, monorepo çatısı altında bağımsız iki ana modülden oluşur:
-
-- **Backend:** Go 1.22+ tabanlı, harici framework şişkinliği içermeyen, RESTful API servisi (`backend/`).
-  - Yönlendirme (Routing): `chi/v5`
-  - Veri Tabanı Sürücüsü: `pgx/v5` ve `pgxpool`
-  - Tip Güvenli Veri Erişimi: `sqlc`
-  - Veritabanı Migrasyonları: `goose/v3`
-  - Zamanlanmış Görevler: `robfig/cron/v3`
-  - Yapısal Loglama: Go standart kütüphanesi `slog`
-- **Frontend:** React 19 ve TypeScript tabanlı Tek Sayfa Uygulama (SPA) (`frontend/`).
-  - Derleme Aracı: `Vite`
-  - Sayfa Yönlendirme: `react-router-dom` (v7)
-  - Sunucu Durumu & Önbellek: `@tanstack/react-query`
-  - İstemci Durumu: `zustand`
-  - Stil ve Tasarım: `Tailwind CSS`
-  - İkon Kütüphanesi: `lucide-react`
-- **Altyapı & Dağıtım:**
-  - Konteynerleştirme: Docker & Docker Compose
-  - Reverse Proxy & SSL: Traefik (Let's Encrypt entegrasyonlu)
-  - Veritabanı: PostgreSQL 16 (Alpine tabanlı)
-  - Otomatik Yedekleme: `docker/backup` servisi (günlük pg_dump + OCI Object Storage)
+This document explains the overall architecture, monorepo layout, layered data flow, and security model of the Site Management Application (BinaPortal).
 
 ---
 
-## 2. Monorepo Dizin Yapısı
+## 1. Overview and Tech Stack
+
+The application is structured as a monorepo with two main modules:
+
+- **Backend:** Go 1.22+ RESTful API service with minimal external dependencies (`backend/`).
+  - Routing: `chi/v5`
+  - Database Driver: `pgx/v5` and `pgxpool`
+  - Type-Safe Queries: `sqlc`
+  - Migrations: `goose/v3`
+  - Scheduled Jobs: `robfig/cron/v3`
+  - Structured Logging: Go standard library `slog`
+- **Frontend:** React 19 and TypeScript Single Page Application (`frontend/`).
+  - Build Tool: `Vite`
+  - Routing: `react-router-dom` (v7)
+  - Server State & Caching: `@tanstack/react-query`
+  - Client State: `zustand`
+  - Styling: `Tailwind CSS`
+  - Icons: `lucide-react`
+- **Infrastructure & Deployment:**
+  - Containerization: Docker & Docker Compose
+  - Reverse Proxy & SSL: Traefik (with Let's Encrypt)
+  - Database: PostgreSQL 16 (Alpine)
+  - Automated Backups: `docker/backup` service (daily `pg_dump` + OCI Object Storage)
+
+---
+
+## 2. Monorepo Structure
 
 ```
 site-yonetim/
 ├── backend/
 │   ├── cmd/
-│   │   ├── server/       # HTTP API ana giriş noktası (main.go)
-│   │   └── seed/         # Demo ve başlangıç verisi tohumlama aracı
+│   │   ├── server/       # HTTP API entrypoint (main.go)
+│   │   └── seed/         # Demo and initial data seeder
 │   ├── internal/
-│   │   ├── config/       # Çevresel değişkenler ve konfigürasyon
-│   │   ├── domain/       # Saf veri modelleri, DTO'lar ve hata tipleri
-│   │   ├── handler/      # HTTP taşıma katmanı (REST endpoints)
-│   │   ├── middleware/   # Auth, rol kontrolü, site izolasyonu, logging, rate limit
-│   │   ├── repository/   # Veritabanı sorguları ve sqlc adaptörleri
-│   │   ├── scheduler/    # Otomatik aidat tahakkuku cron scheduler'ı
-│   │   └── service/      # Çekirdek iş mantığı ve domain validasyonları
-│   └── migrations/       # Goose SQL migrasyon dosyaları
+│   │   ├── config/       # Environment variables and configuration
+│   │   ├── domain/       # Pure data models, DTOs, and error types
+│   │   ├── handler/      # HTTP transport layer (REST endpoints)
+│   │   ├── middleware/   # Auth, RBAC, site isolation, logging, rate limiting
+│   │   ├── repository/   # Database queries and sqlc adapters
+│   │   ├── scheduler/    # Automated monthly dues cron scheduler
+│   │   └── service/      # Core business logic and domain validations
+│   └── migrations/       # Goose SQL migration files
 ├── frontend/
 │   ├── src/
-│   │   ├── api/          # Backend REST API istemcileri (axios)
-│   │   ├── components/   # Yeniden kullanılabilir UI bileşenleri ve modallar
-│   │   ├── pages/        # Sayfa yerleşimleri (admin, resident, owner, auth)
-│   │   ├── store/        # Zustand global durum yönetimi (auth, toast)
-│   │   ├── types/        # TypeScript arayüz ve tip tanımları
-│   │   └── utils/        # Telefon, tarih ve biçimlendirme yardımcıları
+│   │   ├── api/          # Backend REST API clients (axios)
+│   │   ├── components/   # Reusable UI components and modals
+│   │   ├── i18n/         # TR/EN localization store and dictionaries
+│   │   ├── pages/        # Route pages (admin, resident, owner, auth)
+│   │   ├── store/        # Zustand global state (auth, toast)
+│   │   ├── types/        # TypeScript interfaces and types
+│   │   └── utils/        # Phone, date, and formatting helpers
 ├── docker/
-│   └── backup/           # Günlük yedekleme, rotasyon ve OCI upload scriptleri
-├── docs/                 # Proje teknik dokümantasyonu
-├── docker-compose.yml    # Geliştirme ortamı Compose konfigürasyonu
-└── docker-compose.prod.yml # Canlı ortam Compose konfigürasyonu
+│   └── backup/           # Daily backup, rotation, and OCI upload scripts
+├── docs/                 # Project technical documentation
+├── docker-compose.yml    # Development Compose configuration
+└── docker-compose.prod.yml # Production Compose configuration
 ```
 
 ---
 
-## 3. Backend Katmanlı Mimari (Clean Layered Architecture)
+## 3. Backend Layered Architecture
 
-Backend, tek yönlü bağımlılık ilkesine dayanan katı bir katman hiyerarşisi uygular:
+The backend follows a strict one-way dependency hierarchy:
 
 ```
-[ HTTP İstekleri ]
+[ HTTP Requests ]
        │
        ▼
-[ Transport / Handler Katmanı ]  (internal/handler)
-  - HTTP request parsing, JSON decode, multipart form handling
-  - Erken validasyon ve guard clause kontrolleri
+[ Transport / Handler Layer ]    (internal/handler)
+  - HTTP request parsing, JSON decoding, multipart form handling
+  - Early validation and guard clauses
        │
        ▼
-[ Servis Katmanı ]               (internal/service)
-  - Saf iş mantığı, domain kuralları, finansal hesaplamalar
-  - Veritabanı transaction koordinasyonu
+[ Service Layer ]                (internal/service)
+  - Pure business logic, domain rules, financial calculations
+  - Database transaction coordination
        │
        ▼
-[ Veri Erişim Katmanı ]          (internal/repository)
-  - SQLC generated queries, pgxpool yönetimi
-  - Veritabanı tiplerinin (pgtype) domain modellerine dönüştürülmesi
+[ Data Access Layer ]            (internal/repository)
+  - SQLC generated queries, pgxpool management
+  - Conversion between database types (pgtype) and domain models
        │
        ▼
-[ PostgreSQL Veritabanı ]
+[ PostgreSQL Database ]
 ```
 
-### Katman Sınır Kuralları
+### Layer Boundary Rules
 
-1. **Handler Asla Veritabanına Erişmez:** Handler metotları yalnızca ilgili Servis arayüzünü (`service.ApartmentService`, `service.ExpenseService` vb.) çağırır.
-2. **Servis Katmanı HTTP Bilmez:** Servis katmanı `net/http`, `chi.Router` veya HTTP durum kodlarını import etmez; yalnızca standart Go tipleri ve `internal/domain` modelleriyle çalışır.
-3. **Domain Katmanı Bağımsızdır:** `internal/domain` paketinin dışındaki hiçbir pakete bağımlılığı yoktur; saf struct ve interface tanımlarından ibarettir.
+1. **Handlers Never Touch the Database Directly:** Handlers call only service interfaces (`service.ApartmentService`, `service.ExpenseService`, etc.).
+2. **Services Are HTTP-Agnostic:** Services do not import `net/http`, `chi.Router`, or HTTP status codes; they work strictly with Go types and `internal/domain` models.
+3. **Domain Layer Has Zero Internal Dependencies:** `internal/domain` depends on no other internal packages and contains only pure structs and interfaces.
 
 ---
 
-## 4. Kimlik Doğrulama & Yetkilendirme (Auth & Multitenancy)
+## 4. Authentication & Multi-Tenant Isolation
 
-### JWT Mimarisi
+### JWT Architecture
 
-- **Access Token:** 15 dakika geçerlilik süresine sahiptir. Payload içeriğinde `user_id`, `phone`, `role` ve `site_id` bilgileri taşınır.
-- **Refresh Token:** 7 gün geçerlilik süresine sahiptir. Veritabanındaki `refresh_tokens` tablosunda SHA-256 hash'lenmiş olarak saklanır; çıkış yapıldığında veya yenilendiğinde veritabanından iptal edilir (revocation list).
-- **Şifreleme Güvenliği:** Kullanıcı şifreleri veritabanında düz metin olarak tutulmaz; daima `bcrypt` algoritması ile hashlenerek saklanır.
+- **Access Token:** Valid for 15 minutes. Claims include `user_id`, `phone`, `role`, and `site_id`.
+- **Refresh Token:** Valid for 7 days. Stored hashed with SHA-256 in the `refresh_tokens` table and revoked on logout or rotation.
+- **Password Security:** Passwords are never stored in plaintext; all passwords are hashed with `bcrypt`.
 
-### Çok Kiracılı Veri İzolasyonu (Multi-Tenant Isolation)
+### Multi-Tenant Isolation
 
-Sistemde 3 temel kullanıcı rolü bulunur:
+The system defines three primary roles:
 
-1. **Owner (Sistem Sahibi):** En üst seviye rol. Tüm sitelere erişebilir, yeni site oluşturabilir ve site yöneticisi atayabilir.
-2. **Site Yöneticisi (Admin):** Yalnızca sorumlu olduğu `site_id`'ye ait daireleri, sakinleri, borçları, sayaçları, masrafları ve duyuruları yönetir.
-3. **Sakin (Resident - Kat Maliki / Kiracı):** Yalnızca kendi dairesine ait borç ve ödemeleri; ayrıca sitenin şeffaf kasa özetini ve duyurularını görüntüleyebilir.
+1. **Owner:** Top-level system role. Can access all sites, create sites, and assign site managers.
+2. **Site Manager (Admin):** Manages apartments, residents, debts, meters, expenses, and announcements only for assigned sites (`site_id` / `site_admins`).
+3. **Resident (Property Owner / Tenant):** Views debts and payments for their own unit, plus the site's transparent treasury summary and announcements.
 
-İzolasyon iki aşamalı bir middleware zinciriyle güvenceye alınır:
+Isolation is enforced by a two-stage middleware chain:
 
-- **`AuthMiddleware`:** İstek başlığındaki `Authorization: Bearer <token>` veya dosya önizlemeleri için URL query parametresindeki `?token=<token>` değerini doğrular, claims bilgisini request context'ine yazar.
-- **`SiteIsolationMiddleware`:** URL'de `/sites/{siteID}/*` rotası çağrıldığında, istek yapan kullanıcının rolü `owner` değilse context'teki `site_id` ile URL'deki `siteID`'nin birebir eşleştiğini doğrular. Eşleşmiyorsa işlem `403 Forbidden` ile erken reddedilir.
+- **`AuthMiddleware`:** Validates `Authorization: Bearer <token>` (or `?token=<token>` query param for document previews) and attaches claims to the request context.
+- **`SiteIsolationMiddleware`:** When calling `/sites/{siteID}/*`, verifies that non-`owner` users are authorized for the requested `siteID`. Unauthorized attempts are rejected early with `403 Forbidden`.
 
 ---
 
-## 5. Frontend Durum ve Ağ Mimarisi
+## 5. Frontend State and Network Architecture
 
-- **API İstemcisi (`api/client.ts`):** Axios instance'ı oluşturulur. İsteklere otomatik olarak `Authorization: Bearer <access_token>` başlığı eklenir.
-- **Şeffaf Token Yenileme (Silent Token Refresh):** API'den `401 Unauthorized` yanıtı geldiğinde, Axios response interceptor gelen eşzamanlı istekleri bir kuyrukta (`failedQueue`) bekletir, `/auth/refresh` endpoint'ine arka planda istek atarak yeni access token alır, bekleyen tüm istekleri yeni token ile tekrar çalıştırır. Refresh token da geçersizse oturum sonlandırılır.
-- **Veri Senkronizasyonu (`@tanstack/react-query`):** Tüm liste ve detay verileri (daireler, borçlar, sayaçlar, masraflar) React Query query cache'inde saklanır. Bir ekleme/düzenleme/silme mutasyonu gerçekleştiğinde ilgili query key'ler `invalidateQueries` ile bayatlatılarak arayüz anında güncellenir.
+- **API Client (`api/client.ts`):** Configures a shared Axios instance that attaches `Authorization: Bearer <access_token>` to outgoing requests.
+- **Silent Token Refresh:** On `401 Unauthorized`, the response interceptor queues concurrent failed requests (`failedQueue`), refreshes the token via `/auth/refresh`, and replays all queued requests with the new token. If refresh fails, the session is cleared and the user is redirected to `/login`.
+- **Data Synchronization (`@tanstack/react-query`):** Lists and details (apartments, debts, meters, expenses) live in React Query's cache. Mutations invalidate the corresponding query keys so the UI updates immediately.

@@ -1,96 +1,96 @@
-# Geliştirme Ortamı ve Kurulum Rehberi (Development)
+# Local Development Guide
 
-Bu belge, projeyi sıfırdan bir geliştirici makinesinde 5 dakika içinde çalışır hale getirmek için gereken adımları, demo hesaplarını ve test komutlarını içerir.
-
----
-
-## 1. Ön Koşullar
-
-- **Go:** 1.22 veya üzeri
-- **Node.js:** 20 veya üzeri (veya npm 10+)
-- **Docker & Docker Compose:** Konteynerleri ve yerel PostgreSQL'i çalıştırmak için
-- *(Opsiyonel)* `sqlc` (`go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest`)
-- *(Opsiyonel)* `goose` (`go install github.com/pressly/goose/v3/cmd/goose@latest`)
+This guide walks through setting up the project locally in about 5 minutes, along with demo accounts and test commands.
 
 ---
 
-## 2. Adım Adım Lokal Kurulum
+## 1. Prerequisites
 
-### Adım 1: Ortam Değişkenlerini Hazırlama
-Proje kök dizininde bulunan `.env.example` dosyasını `.env` olarak kopyalayın:
+- **Go:** 1.22 or newer
+- **Node.js:** 20 or newer (npm 10+)
+- **Docker & Docker Compose:** For running PostgreSQL locally
+- *(Optional)* `sqlc` (`go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest`)
+- *(Optional)* `goose` (`go install github.com/pressly/goose/v3/cmd/goose@latest`)
+
+---
+
+## 2. Step-by-Step Setup
+
+### Step 1: Prepare Environment Variables
+Copy `.env.example` to `.env` at the repository root:
 ```bash
 cp .env.example .env
 ```
 
-### Adım 2: Veritabanını Başlatma
-Yalnızca PostgreSQL servisini arka planda ayağa kaldırın:
+### Step 2: Start PostgreSQL
+Start only the PostgreSQL container in the background:
 ```bash
 docker compose up -d postgres
 ```
-Veritabanı `localhost:5432` portunda `site_user` / `site_pass` / `site_yonetim` bilgileriyle hazır hale gelecektir.
+The database listens on `localhost:5432` with `site_user` / `site_pass` / `site_yonetim`.
 
-### Adım 3: Demo Verilerini Tohumlama (Seed)
-Backend otomatik olarak Goose migrasyonlarını çalıştıracak şekilde yapılandırılmıştır. Demo sitesini ve senaryoları yüklemek için:
+### Step 3: Seed Demo Data
+The backend runs Goose migrations automatically on startup. To load the demo site and sample billing history:
 ```bash
 cd backend
 go run ./cmd/seed
 ```
-Bu komut; 10 daireli "Çınar Park Sitesi"ni, yönetici ve sakin kullanıcılarını, aidat geçmişini ve örnek elektrik faturası dağıtımını sisteme yazar.
+This seeds the 10-unit "Çınar Park Sitesi" demo site, manager and resident accounts, historical dues, and a sample electricity distribution period.
 
-### Adım 4: Backend API Servisini Çalıştırma
+### Step 4: Run the Backend API
 ```bash
 cd backend
 go run ./cmd/server
 ```
-Backend API `http://localhost:8080/api/v1` adresinde dinlemeye başlar.
+The API listens at `http://localhost:8080/api/v1`.
 
-### Adım 5: Frontend Uygulamasını Çalıştırma
-Yeni bir terminal sekmesinde:
+### Step 5: Run the Frontend App
+In a new terminal window:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Frontend Tek Sayfa Uygulaması `http://localhost:5173` adresinde açılır.
+The frontend SPA opens at `http://localhost:5173`.
 
 ---
 
-## 3. Hazır Demo Giriş Bilgileri
+## 3. Demo Login Accounts
 
-Giriş ekranında bulunan "Demo Girişi" kısayollarını kullanabilir veya şu kimlik bilgileriyle oturum açabilirsiniz:
+You can use the one-click demo buttons on the login screen or sign in manually with:
 
-| Rol | Kullanıcı | Telefon Numarası | Şifre |
+| Role | User | Phone Number | Password |
 |---|---|---|---|
-| **Sistem Sahibi (Owner)** | Hakan Tatlı | `0500 000 00 00` | `AdminPassword123!` |
-| **Site Yöneticisi (Admin)** | Çınar Park Yöneticisi | `0555 123 45 67` | `Demo1234!` |
-| **Sakin (Kiracı)** | Can Arslan (A Blok No: 2) | `0542 301 00 01` | `Demo1234!` |
+| **System Owner** | Hakan Tatlı | `0500 000 00 00` | `AdminPassword123!` |
+| **Site Manager (Admin)** | Çınar Park Yöneticisi | `0555 123 45 67` | `Demo1234!` |
+| **Resident (Tenant)** | Can Arslan (Block A, Unit 2) | `0542 301 00 01` | `Demo1234!` |
 
 ---
 
-## 4. Test ve Kalite Komutları
+## 4. Testing and Quality Commands
 
-Geliştirilen kodların doğruluğunu onaylamak için aşağıdaki komut setlerini kullanın:
+Run these checks to verify changes before committing:
 
-### Backend Testleri
+### Backend Checks
 ```bash
-# Yarış durumu (race detector) ile tüm birim ve servis testlerini koşturun
 cd backend
+# Run all unit and service tests with the race detector
 go test -v -race ./...
 
-# Go vet statik kod analizini çalıştırın
+# Run static analysis
 go vet ./...
 ```
 
-### Frontend Testleri ve Derleme
+### Frontend Checks and Build
 ```bash
 cd frontend
 
-# Birim testleri (vitest)
+# Unit tests (vitest)
 npm test -- --run
 
-# Oxlint linter kontrolü
+# Linter (oxlint)
 npx oxlint
 
-# TypeScript tip kontrolü ve üretim derlemesi
+# TypeScript type-check and production build
 npm run build
 ```

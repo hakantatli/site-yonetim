@@ -1,33 +1,33 @@
-# ADR 0002: Sayaç Tüketim Dağıtımında Tam Sayı Yuvarlama ve Ortak Alan Denkliği
+# ADR 0002: Integer Rounding and Common Area Balance in Meter Distribution
 
-- **Tarih:** 2026-09-14
-- **Durum:** Kabul Edildi (Accepted)
-
----
-
-## 1. Bağlam (Context)
-
-Merkezi tüketilen kaynaklarda (su, elektrik, doğal gaz), fatura tutarı toplam tüketime bölündüğünde genellikle virgülden sonra çok basamaklı bir birim fiyat ortaya çıkar (Örn: 9.000 TL / 3.000 m³ = 3.0000 TL veya küsuratlı birim fiyatlar).
-
-Dairelerin süzme sayaç tüketimleri bu birim fiyatla çarpıldığında ortaya 147.38 TL gibi kuruşlu borçlar çıkmaktadır. Apartman sakinleri aidat veya fatura öderken kuruşlu tutarları ödemekte zorlanmakta, havale yuvarlamaları nedeniyle veritabanında 0.38 TL gibi kapanmayan küçük borç kırıntıları birikmektedir.
+- **Date:** 2026-09-14
+- **Status:** Accepted
 
 ---
 
-## 2. Karar (Decision)
+## 1. Context
 
-1. Dairelerin bireysel tüketim payları en yakın tam sayıya yuvarlanır:
-   $$\text{Daire Ücreti} = \text{round}(\text{Daire Tüketimi} \times \text{Birim Fiyat})$$
-2. Bina ana fatura tutarı ile dairelere dağıtılan tutarların toplamı kuruşu kuruşuna denk olmak zorundadır. Bu nedenle yuvarlamadan kaynaklanan tüm artı veya eksi farklar, bina yönetiminin kendi karşıladığı **Ortak Alan Payına** yansıtılır:
-   $$\text{Ortak Alan Tutarı} = \text{Fatura Tutarı} - \sum \text{Daire Ücretleri}$$
+For centrally billed utilities (water, electricity, natural gas), dividing the total bill amount by total consumption often yields a unit price with many decimal places (for example, `9,000 TRY / 3,000 m³ = 3.0000 TRY`, or fractional unit rates).
+
+Multiplying individual apartment submeter consumption by that unit price produces fractional balances such as `147.38 TRY`. Residents tend to round bank transfers, leaving small unpaid remainders like `0.38 TRY` open in the database.
 
 ---
 
-## 3. Sonuçlar (Consequences)
+## 2. Decision
 
-### Avantajlar:
-- Sakinlere her zaman kuruşsuz net tam TL borç tahakkuk eder (Örn: 147 TL).
-- Sakinlerin banka transferlerinde yuvarlama yapmasından doğan "kısmi ödeme / açık borç" kalıntıları engellenir.
-- Bina ana faturası ile sistemdeki toplam borçlandırma arasındaki kuruş dengesi sıfır sapma ile (%100) korunur.
+1. Individual apartment consumption charges are rounded to the nearest whole integer:
+   $$\text{Apartment Charge} = \text{round}(\text{Apartment Consumption} \times \text{Unit Price})$$
+2. The sum of all apartment charges and the common area cost must match the main utility bill to the exact cent. Therefore, any positive or negative rounding difference is absorbed into the **Common Area Share** paid by building management:
+   $$\text{Common Area Amount} = \text{Bill Amount} - \sum \text{Apartment Charges}$$
 
-### Göze Alınan Kısıtlar:
-- Yuvarlama farkı (genellikle birkaç TL'lik marj) ortak alan faturasına kaydırılır; ortak alan bina yönetimi bütçesinden karşılandığı için sakinler açısından adaletsizlik yaratmaz.
+---
+
+## 3. Consequences
+
+### Advantages
+- Residents always receive clean, whole-number charges (for example, `147 TRY`).
+- Lingering "partial payment / open debt" remnants caused by rounded bank transfers are eliminated.
+- Reconciliation between the main utility bill and total billed amounts remains exact (100% match, zero drift).
+
+### Trade-offs
+- The rounding difference (typically a few lira) shifts to the common area bill; because management covers common area expenses from the shared budget, it does not introduce unfairness among individual residents.

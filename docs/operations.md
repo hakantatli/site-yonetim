@@ -1,49 +1,49 @@
-# Operasyon, Dağıtım ve Felaket Kurtarma (Operations & Runbook)
+# Operations, Deployment, and Disaster Recovery Runbook
 
-Bu belge; uygulamanın canlı ortam dağıtımını, Docker mimarisini, Traefik HTTPS entegrasyonunu, CI/CD akışını ve veritabanı yedekleme/kurtarma (disaster recovery) adımlarını açıklar.
-
----
-
-## 1. Konteyner Mimarisi
-
-Sistem Docker Compose ile yönetilir. İki ayrı ortam konfigürasyonu bulunur:
-
-- **Geliştirme (`docker-compose.yml`):**
-  - `postgres`: Yerel 5432 portuna açık PostgreSQL 16.
-  - `backend`: Kod değişikliklerinde anında derlenen `air` hot-reload konteyneri.
-  - `frontend`: Vite dev server (HMR destekli).
-  - `pgadmin`: Geliştirme veritabanı yönetim arayüzü (`localhost:5050`).
-- **Canlı Ortam (`docker-compose.prod.yml`):**
-  - `postgres`: Sadece iç ağa (`default`) bağlı, dış dünyaya kapalı PostgreSQL 16.
-  - `backend`: Minimal Alpine tabanlı, `CGO_ENABLED=0` ile derlenmiş tek ikili (binary) servis.
-  - `frontend`: Nginx Alpine üzerinde statik derlenmiş SPA dosyaları.
-  - `backup`: Alpine `postgresql16-client` tabanlı otomatik cron yedekleme servisi.
-  - `traefik_webgateway`: Dış dünyadan gelen 80/443 HTTPS trafiğini yönlendiren ana ters vekil (reverse proxy).
+This document covers production deployment, Docker Compose topology, Traefik HTTPS routing, CI/CD execution, and database backup/restore procedures.
 
 ---
 
-## 2. Sıfır Kesintili Dağıtım (Zero-Downtime Deployment)
+## 1. Container Architecture
 
-Canlı ortamda deployment yapılırken sitenin kapalı kalmasını (downtime) önlemek için **kesinlikle `docker compose down` komutu kullanılmaz.**
+The application uses two Docker Compose overlays:
 
-### Doğru Dağıtım Sırası:
-1. Mevcut çalışan konteynerlere dokunmadan yeni imajlar arka planda derlenir:
+- **Development (`docker-compose.yml`):**
+  - `postgres`: PostgreSQL 16 exposed on local port `5432`.
+  - `backend`: Hot-reloading Go container powered by `air`.
+  - `frontend`: Vite dev server with HMR.
+  - `pgadmin`: Local database administration UI (`localhost:5050`).
+- **Production (`docker-compose.prod.yml`):**
+  - `postgres`: PostgreSQL 16 bound strictly to the internal network.
+  - `backend`: Minimal Alpine image running a static `CGO_ENABLED=0` Go binary.
+  - `frontend`: Nginx Alpine serving the compiled static SPA bundle.
+  - `backup`: Alpine `postgresql16-client` container running scheduled cron backups.
+  - `traefik_webgateway`: Reverse proxy terminating public 80/443 HTTPS traffic.
+
+---
+
+## 2. Zero-Downtime Deployment
+
+Never run `docker compose down` during production deployments, as it causes avoidable downtime.
+
+### Deployment Sequence
+1. Build updated images in the background while existing containers continue serving traffic:
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.prod.yml build
    ```
-2. Yeni konteynerler anında ayağa kaldırılır ve eski konteynerler kesintisiz değiştirilir:
+2. Recreate changed containers in place:
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
    ```
 
 ---
 
-## 3. GitHub Actions CI/CD Hattı
+## 3. GitHub Actions CI/CD Pipeline
 
-Hattın çalışması `self-hosted` runner üzerindedir:
+Deployments run on a `self-hosted` runner:
 
-### In-Place Git Senkronizasyonu
-Self-hosted runner'larda `actions/checkout@v4` kullanıldığında, `root` yetkisiyle üretilen yedek dosyaları (`backup/*.sql.gz`) `ubuntu` kullanıcısı tarafından silinemeyerek `EACCES: permission denied, unlink` hatasına yol açar. Bu nedenle runner üzerinde **In-Place Git Reset** deseni uygulanır:
+### In-Place Git Synchronization
+Using `actions/checkout@v4` on the self-hosted runner attempts to delete `root`-owned backup files (`backup/*.sql.gz`) as the `ubuntu` user, triggering `EACCES: permission denied, unlink`. Instead, the pipeline uses an in-place reset pattern:
 
 ```bash
 if [ ! -d .git ]; then
@@ -56,50 +56,49 @@ git fetch --depth=1 origin main
 git reset --hard origin/main
 ```
 
-### Kalite Kapıları
-Pipeline şu üç aşamayı başarıyla geçmeden canlıya kod çıkarmaz:
-1. **Frontend Tests & Build:** `oxlint` linter, `vitest` birim testleri ve `vite build` derlemesi.
-2. **Backend Tests:** `go vet` statik analizi ve `go test -race` yarış durumu (race condition) testleri.
-3. **Deploy to Server:** Kod senkronizasyonu, pre-deployment veritabanı yedeği ve Docker Compose dağıtımı.
+### Quality Gates
+Code is deployed only after passing all three stages:
+1. **Frontend Tests & Build:** `oxlint`, `vitest`, and `vite build`.
+2. **Backend Tests:** `go vet` and `go test -race`.
+3. **Deploy to Server:** In-place git sync, pre-deployment database backup, and Docker Compose rollout.
 
 ---
 
-## 4. Veritabanı Yedekleme ve Kurtarma Runbook'u (Disaster Recovery)
+## 4. Database Backup and Recovery Runbook
 
-### Otomatik Cron Yedekleme
-- `docker/backup` servisi her gece saat `01:00`'de (`TZ=Europe/Istanbul`) çalışır.
-- `pg_dump` aracılığıyla `--clean --if-exists --no-owner --no-privileges` parametreleriyle veritabanını gzip sıkıştırmalı (`.sql.gz`) olarak yerel `./backup` dizinine kaydeder.
-- **Rotasyon (Retention):** Yalnızca en güncel 15 yedek saklanır (`MAX_BACKUPS=15`), eski dosyalar otomatik silinir.
-- **Bulut Yedekleme (Oracle Cloud OCI):** `OCI_BACKUP_PAR_URL` ortam değişkeni tanımlıysa, alınan her yedek eşzamanlı olarak Oracle Cloud Object Storage Standard Bucket'a güvenle yüklenir.
+### Automated Cron Backups
+- The `docker/backup` service runs every night at `01:00` (`TZ=Europe/Istanbul`).
+- It executes `pg_dump` with `--clean --if-exists --no-owner --no-privileges`, compresses output as `.sql.gz`, and writes to `./backup`.
+- **Retention:** Keeps the 15 most recent local backups (`MAX_BACKUPS=15`); older archives are pruned automatically.
+- **Off-Site Upload (Oracle Cloud OCI):** When `OCI_BACKUP_PAR_URL` is configured, each backup is also uploaded to Oracle Cloud Object Storage Standard Bucket.
 
-### Manuel Yedek Alma Komutu
-Acil bir işlem veya bakım öncesinde elle anlık yedek almak için:
+### Manual Backup
+Take an immediate backup before risky maintenance:
 ```bash
 docker compose -f docker-compose.prod.yml exec backup /backup.sh
 ```
 
-### Pre-Deployment Yedekleme
-Canlı sunucuda yeni bir sürüm veya migration devreye alınmadan önce mutlaka anlık veritabanı yedeği alınmalıdır:
+### Pre-Deployment Backup
+Always snapshot the database before rolling out a new release or migration:
 ```bash
-# Otomatik backup scripti tetiklenir
 docker compose -f docker-compose.prod.yml exec backup /backup.sh
 ```
 
-### Tek Komutla Veritabanı Geri Yükleme (Restore)
-Olası bir veri bozulması veya hatalı işlem anında yedekten geri dönmek için:
+### One-Command Restore
+Restore from any `.sql.gz` archive:
 ```bash
 docker compose -f docker-compose.prod.yml exec backup /restore.sh /backup/YYYYMMDDHHMM.binaportal.sql.gz
 ```
-Script mevcut bağlantıları güvenle sonlandırır, veritabanını temizler ve seçilen yedeği sıfır kayıpla geri yükler.
+The script closes active connections, clears the database, and restores the selected archive.
 
 ---
 
-## 5. Canlı İzleme ve Operasyonel Kurallar
+## 5. Monitoring and Operational Rules
 
-- Sunucu durumunu veya deployment adımlarını kontrol etmek için canlı sunucuya doğrudan SSH ile bağlanıp komut çalıştırmak yerine kontroller **GitHub CLI (`gh`)** üzerinden yapılmalıdır:
+- Prefer inspecting deployment status and logs through the **GitHub CLI (`gh`)** rather than SSHing directly into the production host:
   ```bash
   gh run list --limit 5
   gh run watch <run-id>
   gh run view <run-id> --log-failed
   ```
-- **Katı Kural:** Yapılan değişiklikler lokalde commit edilebilir; ancak kullanıcı açıkça onay ("pushla") vermeden kesinlikle `git push` yapılmaz.
+- **Strict Rule:** Changes may be committed locally, but never run `git push` without explicit user approval.

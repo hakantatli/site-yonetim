@@ -1,128 +1,128 @@
-# REST API Sözleşmesi ve Rota Dokümantasyonu (API)
+# REST API Contract and Routes
 
-Bu belge, Site Yönetim Uygulamasının HTTP REST API sözleşmesini, yetkilendirme modelini ve endpoint listesini içerir.
+This document describes the HTTP REST API contract, authorization model, and endpoint catalog for the Site Management Application.
 
 ---
 
-## 1. Temel Standartlar
+## 1. Conventions
 
 - **Base URL:** `/api/v1`
-- **İçerik Türü (Content-Type):** Standart istekler için `application/json`; dosya yüklemeli masraf kayıtları için `multipart/form-data`.
-- **Kimlik Doğrulama:**
+- **Content-Type:** `application/json` for standard requests; `multipart/form-data` for expense and meter requests that include uploaded files.
+- **Authentication:**
   - Header: `Authorization: Bearer <access_token>`
-  - Dosya indirme / yeni sekme önizleme (PDF/JPEG): Query Param `?token=<access_token>`
-- **Standart Hata Formatı:**
+  - File download / new-tab preview (PDF/JPEG/PNG/WEBP): query parameter `?token=<access_token>`
+- **Standard Error Format:**
   ```json
   {
-    "error": "Açıklayıcı hata mesajı"
+    "error": "Descriptive error message"
   }
   ```
-- **HTTP Durum Kodları:**
-  - `200 OK` / `201 Created`: Başarılı istekler.
-  - `400 Bad Request`: Eksik veya geçersiz parametre / validasyon hatası.
-  - `401 Unauthorized`: Token eksik, geçersiz veya süresi dolmuş.
-  - `403 Forbidden`: Kullanıcının yetkisi yok veya başka bir sitenin verisine erişmeye çalışıyor.
-  - `404 Not Found`: İstenen kayıt bulunamadı.
-  - `500 Internal Server Error`: Beklenmeyen sunucu hatası.
+- **HTTP Status Codes:**
+  - `200 OK` / `201 Created`: Request succeeded.
+  - `400 Bad Request`: Missing/invalid parameters or validation failure.
+  - `401 Unauthorized`: Token missing, invalid, or expired.
+  - `403 Forbidden`: Insufficient role permissions or cross-site access attempt.
+  - `404 Not Found`: Requested record does not exist.
+  - `500 Internal Server Error`: Unexpected server error.
 
 ---
 
-## 2. Kimlik Doğrulama Rotaları (`/api/v1/auth`)
+## 2. Authentication Routes (`/api/v1/auth`)
 
-| Metot | Rota | Yetki | Açıklama |
+| Method | Route | Access | Description |
 |---|---|---|---|
-| `POST` | `/auth/register` | Public | Dışarıdan yeni Site Yöneticisi (`admin`) ve ilk sitesini (`apartment_limit = 10`) kaydedip oturum açar. |
-| `POST` | `/auth/login` | Public | Telefon (veya e-posta) + şifre ile giriş yapar. Access & refresh token döner. |
-| `POST` | `/auth/refresh` | Public | Refresh token ile yeni access token üretir. |
-| `POST` | `/auth/logout` | Public | Refresh token'ı iptal eder ve oturumu sonlandırır. |
-| `POST` | `/auth/change-password` | Protected | Kullanıcının kendi şifresini değiştirmesini sağlar. |
+| `POST` | `/auth/register` | Public | Self-service registration for a new Site Manager (`admin`) and their first site (`apartment_limit = 10`). |
+| `POST` | `/auth/login` | Public | Authenticates with phone (or email) and password. Returns access and refresh tokens. |
+| `POST` | `/auth/refresh` | Public | Issues a new access token using a valid refresh token. |
+| `POST` | `/auth/logout` | Public | Revokes the refresh token and ends the session. |
+| `POST` | `/auth/change-password` | Protected | Allows the authenticated user to change their own password. |
 
 ---
 
-## 3. Sistem Sahibi Rotaları (`/api/v1/owner`)
+## 3. Owner Routes (`/api/v1/owner`)
 
-Yalnızca `owner` rolündeki kullanıcılar erişebilir:
+Accessible only to users with the `owner` role:
 
-| Metot | Rota | Açıklama |
+| Method | Route | Description |
 |---|---|---|
-| `GET` | `/owner/sites` | Tüm siteleri, daire sayılarını ve limit durumlarını listeler. |
-| `POST` | `/owner/sites` | Yeni bir site oluşturur (Varsayılan 10 daire limitiyle). |
-| `GET` | `/owner/sites/{id}` | Seçilen sitenin genel detaylarını döner. |
-| `PATCH` | `/owner/sites/{id}` | Sitenin adını, adresini veya daire limitini günceller. |
-| `POST` | `/owner/sites/{id}/admin` | Seçilen siteye yeni bir Site Yöneticisi atar/ekler. |
+| `GET` | `/owner/sites` | Lists all sites, apartment counts, and limit statuses. |
+| `POST` | `/owner/sites` | Creates a new site (default limit: 10 apartments). |
+| `GET` | `/owner/sites/{id}` | Returns details for the selected site. |
+| `PATCH` | `/owner/sites/{id}` | Updates site name, address, or apartment limit. |
+| `POST` | `/owner/sites/{id}/admin` | Assigns/adds a Site Manager to the selected site. |
 
 ---
 
-## 4. Yönetici Rotaları (`/api/v1/admin` veya `/api/v1/sites/{siteID}/admin`)
+## 4. Admin Routes (`/api/v1/admin` or `/api/v1/sites/{siteID}/admin`)
 
-`admin` veya `owner` rolündeki kullanıcılar erişebilir:
+Accessible to users with the `admin` or `owner` role:
 
-### Çoklu Site Yönetimi
-- `GET /admin/sites`: Yöneticinin yetkili olduğu tüm siteleri (`site_admins` üzerinden) listeler (`owner` için tüm siteleri döner).
-- `POST /admin/sites`: Yöneticinin hesabına bağlı yeni bir site oluşturur (sabit `apartment_limit = 10` ücretsiz limit ve varsayılan gider kategorileriyle).
+### Multi-Site Management
+- `GET /admin/sites`: Lists all sites assigned to the manager via `site_admins` (returns all sites for `owner`).
+- `POST /admin/sites`: Creates a new site linked to the manager's account (default free limit `apartment_limit = 10` and default expense categories).
 
-### Daire ve Sakin Yönetimi
-- `GET /admin/apartments`: Sitedeki aktif daireleri ve sakinlerini listeler.
-- `POST /admin/apartments`: Yeni daire ekler (10 daire limit kontrolü uygulanır).
-- `GET /admin/apartments/{id}`: Daire detayını ve sakin geçmişini getirir.
-- `PATCH /admin/apartments/{id}`: Daire bilgilerini günceller (`is_due_exempt`, kapı no vb.).
-- `DELETE /admin/apartments/{id}`: Daireyi soft-delete ile pasife alır.
-- `POST /admin/apartments/{id}/tenant`: Daireye yeni kiracı atar (önceki kiracının borç transfer aksiyonu ile: leave, transfer, delete).
-- `DELETE /admin/apartments/{id}/tenant`: Dairedeki aktif kiracıyı tahliye eder.
-- `GET /admin/apartments/blocks`: Sitede tanımlı blok isimlerini listeler.
+### Apartments and Residents
+- `GET /admin/apartments`: Lists active apartments and their residents.
+- `POST /admin/apartments`: Creates a new apartment (enforces the 10-apartment limit).
+- `GET /admin/apartments/{id}`: Returns apartment details and resident history.
+- `PATCH /admin/apartments/{id}`: Updates apartment fields (`is_due_exempt`, door number, etc.).
+- `DELETE /admin/apartments/{id}`: Soft-deletes the apartment (`is_active = false`).
+- `POST /admin/apartments/{id}/tenant`: Assigns a new tenant with prior-debt handling (`leave`, `transfer`, `delete`).
+- `DELETE /admin/apartments/{id}/tenant`: Removes the active tenant.
+- `GET /admin/apartments/blocks`: Lists block names defined in the site.
 
-### Aidat ve Borçlandırma
-- `GET /admin/dues/rates`: Sitenin mevcut aidat tutarını ve geçmiş değişimlerini listeler.
-- `POST /admin/dues/rates`: Yeni aidat tutarı belirler (geçerlilik tarihi seçimiyle).
-- `POST /admin/dues/trigger-accrual`: İçinde bulunulan ay için manuel aidat tahakkukunu tetikler.
-- `GET /admin/debts`: Sitedeki borç kayıtlarını listeler (filtreleme: daire, sakin, durum, tip).
-- `POST /admin/debts/manual`: Tek bir daireye özel borç kaydı açar.
-- `POST /admin/debts/bulk`: Tüm aktif dairelere toplu borç yansıtır (demirbaş veya tadilat).
+### Dues and Debts
+- `GET /admin/dues/rates`: Lists the current due rate and historical changes.
+- `POST /admin/dues/rates`: Sets a new due rate with effective date selection.
+- `POST /admin/dues/trigger-accrual`: Manually triggers monthly dues accrual for the current month.
+- `GET /admin/debts`: Lists site debts (filters: apartment, resident, status, type).
+- `POST /admin/debts/manual`: Creates a manual debt record for a single apartment.
+- `POST /admin/debts/bulk`: Creates bulk debts across all active apartments (fixture or maintenance).
 
-### Tahsilat (Ödemeler)
-- `GET /admin/payments`: Sitede yapılan tahsilatları listeler.
-- `POST /admin/payments`: Manuel tahsilat kaydeder (kısmi/fazla ödeme otomatik işlenir).
-- `GET /admin/payments/stats`: Tahsilat toplamlarını döner.
-- `DELETE /admin/payments/{id}`: Tahsilat kaydını iptal eder/siler.
+### Payments
+- `GET /admin/payments`: Lists recorded payments for the site.
+- `POST /admin/payments`: Records a manual payment (partial/overpayment notes handled automatically).
+- `GET /admin/payments/stats`: Returns payment totals.
+- `DELETE /admin/payments/{id}`: Cancels/deletes a payment record.
 
-### Masraflar ve Fatura Belgeleri
-- `GET /admin/expense-categories`: Masraf kategorilerini listeler.
-- `POST /admin/expense-categories`: Yeni masraf kategorisi ekler.
-- `PATCH /admin/expense-categories/{id}`: Kategori adını günceller.
-- `DELETE /admin/expense-categories/{id}`: Kategoriyi siler (bağlı masraf varsa pasife alır).
-- `GET /admin/expenses`: Masrafları filtreli listeler (`category_id`, tarih aralığı).
-- `POST /admin/expenses`: Yeni masraf kaydeder (`multipart/form-data` ile opsiyonel PDF/JPEG fatura yüklenebilir).
-- `GET /admin/expenses/{id}/invoice`: Masrafa ait fatura belgesini inline stream eder.
-- `DELETE /admin/expenses/{id}`: Masraf kaydını ve bağlı faturasını siler.
+### Expenses and Invoices
+- `GET /admin/expense-categories`: Lists expense categories.
+- `POST /admin/expense-categories`: Creates a new expense category.
+- `PATCH /admin/expense-categories/{id}`: Updates a category name.
+- `DELETE /admin/expense-categories/{id}`: Deletes a category (deactivates if linked expenses exist).
+- `GET /admin/expenses`: Lists expenses with filters (`category_id`, date range).
+- `POST /admin/expenses`: Creates a new expense (`multipart/form-data` with optional PDF/image invoice upload).
+- `GET /admin/expenses/{id}/invoice`: Streams the expense invoice document inline.
+- `DELETE /admin/expenses/{id}`: Deletes an expense and its attached invoice.
 
-### Sayaç Okuma & Tüketim Dağıtımı
-- `GET /admin/meters/types`: Sayaç türlerini listeler (Su, Elektrik, Doğal Gaz).
-- `POST /admin/meters/types`: Yeni sayaç türü tanımlar.
-- `GET /admin/meters/periods`: Geçmiş fatura dağıtım dönemlerini listeler.
-- `POST /admin/meters/periods`: Yeni dönem açar, ana sayaç ve daire sayaçlarını girip otomatik borç dağıtır.
-- `GET /admin/meters/periods/{id}`: Dönem detayını (daire endeksleri, ücretleri, önceki borçları) döner.
-- `DELETE /admin/meters/periods/{id}`: Sayaç dönemini ve ürettiği borç kayıtlarını iptal eder.
+### Meter Reading & Consumption Distribution
+- `GET /admin/meters/types`: Lists meter types (Water, Electricity, Natural Gas).
+- `POST /admin/meters/types`: Defines a new meter type.
+- `GET /admin/meters/periods`: Lists past utility billing distribution periods.
+- `POST /admin/meters/periods`: Creates a new period, records main/apartment readings, and distributes debts automatically.
+- `GET /admin/meters/periods/{id}`: Returns period details (apartment readings, charges, previous debts).
+- `DELETE /admin/meters/periods/{id}`: Deletes a billing period and its generated debt records.
 
-### Şeffaf Kasa & Duyurular
-- `GET /admin/treasury`: Toplam gelir, toplam gider, açılış bakiyesi ve net kasa özetini döner.
-- `PATCH /admin/treasury/initial-balance`: Kasa açılış devir bakiyesini günceller.
-- `GET /admin/announcements`: Duyuruları listeler.
-- `POST /admin/announcements`: Yeni duyuru yayınlar.
-- `PATCH /admin/announcements/{id}`: Duyuruyu günceller.
-- `DELETE /admin/announcements/{id}`: Duyuruyu siler.
+### Transparent Treasury & Announcements
+- `GET /admin/treasury`: Returns total income, total expenses, opening balance, and net cash balance.
+- `PATCH /admin/treasury/initial-balance`: Updates the site's opening balance.
+- `GET /admin/announcements`: Lists site announcements.
+- `POST /admin/announcements`: Publishes a new announcement.
+- `PATCH /admin/announcements/{id}`: Updates an announcement.
+- `DELETE /admin/announcements/{id}`: Deletes an announcement.
 
 ---
 
-## 5. Sakin Rotaları (`/api/v1/resident`)
+## 5. Resident Routes (`/api/v1/resident`)
 
-`resident`, `admin` veya `owner` rolündeki kullanıcılar erişebilir:
+Accessible to `resident`, `admin`, and `owner` roles:
 
-| Metot | Rota | Açıklama |
+| Method | Route | Description |
 |---|---|---|
-| `GET` | `/resident/dashboard` | Sakinin bağlı olduğu dairenin bakiye, son borç ve ödeme özetini döner. |
-| `GET` | `/resident/debts` | Sakinin kendi dairesine ait borçları listeler. |
-| `GET` | `/resident/payments` | Sakinin kendi geçmiş ödeme dökümünü listeler. |
-| `GET` | `/resident/treasury` | Sitenin şeffaf kasa gelir-gider ve net bakiye özetini döner. |
-| `GET` | `/resident/announcements` | Sitenin aktif duyurularını görüntüler. |
-| `GET` | `/resident/meters/periods` | Sitenin geçmiş sayaç fatura dağıtım dönemlerini görüntüler. |
-| `GET` | `/resident/meters/periods/{id}` | Kendi dairesinin tüketimini, birim fiyatı ve bina ortak alan payını şeffafça inceler. |
+| `GET` | `/resident/dashboard` | Returns balance, recent debts, and payment summary for the resident's apartment. |
+| `GET` | `/resident/debts` | Lists debts belonging to the resident's apartment. |
+| `GET` | `/resident/payments` | Lists past payments made by the resident. |
+| `GET` | `/resident/treasury` | Returns the site's transparent income, expense, and net balance summary. |
+| `GET` | `/resident/announcements` | Lists active announcements for the site. |
+| `GET` | `/resident/meters/periods` | Lists past utility distribution periods. |
+| `GET` | `/resident/meters/periods/{id}` | Shows the resident's own unit consumption, unit rate, and building common area share. |

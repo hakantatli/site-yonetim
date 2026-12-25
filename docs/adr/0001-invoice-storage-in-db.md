@@ -1,38 +1,38 @@
-# ADR 0001: Fatura ve Fiş Belgelerinin PostgreSQL İçinde (BYTEA) Saklanması
+# ADR 0001: Storing Invoice and Receipt Documents in PostgreSQL (BYTEA)
 
-- **Tarih:** 2026-10-25
-- **Durum:** Kabul Edildi (Accepted)
-
----
-
-## 1. Bağlam (Context)
-
-Site yönetim uygulamasında yöneticilerin masraf kayıtlarına (elektrik faturası, asansör bakım makbuzu, temizlik faturası vb.) PDF veya JPEG formatında belge ekleyebilmesi gerekmektedir. Maksimum dosya boyutu 2 MB olarak belirlenmiştir.
-
-Bu belgelerin nerede saklanacağı konusunda üç mimari seçenek değerlendirilmiştir:
-1. **Yerel Dosya Sistemi (Local Volume):** Sunucuda bir disk klasörüne yazmak.
-2. **Doğrudan Bulut Nesne Depolama (S3 / OCI Object Storage):** Dosyaları uygulama içinden doğrudan harici depolama servisine yüklemek.
-3. **Veritabanı İçi İkili Depolama (PostgreSQL BYTEA):** Belgeleri atomik olarak `expense_invoices` tablosunda saklamak.
+- **Date:** 2026-10-25
+- **Status:** Accepted
 
 ---
 
-## 2. Karar (Decision)
+## 1. Context
 
-Fatura ve fiş belgelerinin doğrudan PostgreSQL içinde `expense_invoices` tablosunda `BYTEA` veri tipi ile saklanmasına karar verilmiştir:
+The site management application requires managers to attach PDF or JPEG supporting documents to expense records (electricity bills, elevator maintenance receipts, cleaning invoices, etc.). The maximum file size is set to 2 MB.
 
-- Dosya boyutu katı olarak **2 MB** ile sınırlandırılmıştır (`CHECK (file_size > 0 AND file_size <= 2097152)`).
-- Masraf listeleme sorgularında (`ListExpensesBySite`) `BYTEA` kolonu asla çekilmez; yalnızca meta veriler (`invoice_id`, `invoice_file_name`, `invoice_file_size`, `invoice_file_type`) taşınır.
-- Binary veri yalnızca kullanıcı faturayı görüntülemek istediğinde (`GET /admin/expenses/{id}/invoice`) veritabanından çekilir ve `inline` HTTP stream edilir.
+Three architectural options were evaluated for storing these documents:
+1. **Local File System (Local Volume):** Write files to a directory on the server disk.
+2. **Direct Cloud Object Storage (S3 / OCI Object Storage):** Upload files directly from the application to an external object storage service.
+3. **In-Database Binary Storage (PostgreSQL BYTEA):** Store documents atomically in the `expense_invoices` table.
 
 ---
 
-## 3. Sonuçlar ve Avantajlar (Consequences)
+## 2. Decision
 
-### Avantajlar:
-- **Sıfır Ek Operasyonel Yük:** Halihazırda çalışan `docker/backup` servisi (günlük `pg_dump` + Oracle Cloud OCI Object Storage yüklemesi) faturayı otomatik olarak yedekler. Ayrı bir S3 bucket senkronizasyonu veya dosya sistemi yedekleme scripti kurmaya gerek kalmamıştır.
-- **Felaket Kurtarma Garantisi:** Bir sunucu çöküşünde veya taşınmasında, tek bir `.sql.gz` yedeği geri yüklendiğinde tüm belgeler de eksiksiz geri gelir. Dosya kaybolması veya veritabanı ile disk arasında yetim dosya (orphan file) kalması imkansızdır.
-- **Atomik Bütünlük:** Masraf kaydı silindiğinde (`ON DELETE CASCADE`), ilişkili fatura verisi de veritabanı transaction'ı içinde anında temizlenir.
+Invoice and receipt documents are stored directly in PostgreSQL inside the `expense_invoices` table using the `BYTEA` data type:
 
-### Göze Alınan Kısıtlar (Trade-offs):
-- 2 MB üzeri devasa dosyalar için uygun değildir (ancak apartman yönetiminde fatura/fiş belgeleri zaten 100-500 KB bandındadır).
-- Veritabanı dump boyutu artar (gzip sıkıştırması sayesinde bu etki minimum düzeydedir).
+- File size is strictly capped at **2 MB** (`CHECK (file_size > 0 AND file_size <= 2097152)`).
+- Expense list queries (`ListExpensesBySite`) never fetch the `BYTEA` column; they only return metadata (`invoice_id`, `invoice_file_name`, `invoice_file_size`, `invoice_file_type`).
+- Binary data is only fetched and streamed inline over HTTP when a user explicitly opens the document (`GET /admin/expenses/{id}/invoice`).
+
+---
+
+## 3. Consequences
+
+### Advantages
+- **Zero Extra Operational Overhead:** The existing `docker/backup` service (daily `pg_dump` + Oracle Cloud OCI Object Storage upload) automatically backs up invoices without requiring separate S3 sync jobs or filesystem backup scripts.
+- **Disaster Recovery Guarantee:** Restoring a single `.sql.gz` backup restores all records and documents together. Lost files or orphaned files between disk and database cannot happen.
+- **Atomic Integrity:** Deleting an expense record (`ON DELETE CASCADE`) immediately removes the linked invoice inside the same database transaction.
+
+### Trade-offs
+- Not suitable for very large files above 2 MB (though apartment management invoices and receipts are typically 100-500 KB).
+- Database dump size grows over time (mitigated significantly by gzip compression).

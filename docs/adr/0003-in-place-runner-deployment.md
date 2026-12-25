@@ -1,27 +1,27 @@
-# ADR 0003: Self-Hosted Runner Üzerinde In-Place Git Senkronizasyonu
+# ADR 0003: In-Place Git Synchronization on the Self-Hosted Runner
 
-- **Tarih:** 2026-10-25
-- **Durum:** Kabul Edildi (Accepted)
+- **Date:** 2026-10-25
+- **Status:** Accepted
 
 ---
 
-## 1. Bağlam (Context)
+## 1. Context
 
-Canlı sunucuda çalışan GitHub Actions `self-hosted` runner, Docker tabanlı üretim ortamıyla aynı host makinede bulunmaktadır.
+The GitHub Actions `self-hosted` runner runs on the same host machine as the Docker-based production deployment.
 
-Docker üzerinde çalışan `backup` servisi, gece cron görevlerinde `./backup/` klasörüne `root` kullanıcı yetkileriyle `.sql.gz` dosyaları yazar. Standart `actions/checkout@v4` aksiyonu çalıştırıldığında, çalışma dizinini `ubuntu` kullanıcısıyla temizlemeye (`clean: true`) çalışır. Bu durum, `ubuntu` kullanıcısının `root` tarafından oluşturulan yedek dosyalarını silememesine ve pipeline'ın şu hatayla kırılmasına neden olur:
+The `backup` Docker container runs nightly cron jobs that write `.sql.gz` files into `./backup/` owned by `root`. When the standard `actions/checkout@v4` action runs, it attempts to clean the working directory (`clean: true`) as the `ubuntu` user. Because `ubuntu` cannot unlink `root`-owned backup files, the pipeline fails with:
 ```
 Error: EACCES: permission denied, unlink '/.../backup/202610110100.binaportal.sql.gz'
 ```
 
-Ayrıca `actions/checkout` başarısız olduğunda bazen `.git` klasörünü silip çalışma dizinini dolu bırakmakta; bu da standart `git clone .` komutunun `destination path already exists and is not an empty directory` hatası vermesine yol açmaktadır.
+In addition, a failed `actions/checkout` run sometimes deletes `.git` while leaving files behind, causing subsequent `git clone .` attempts to fail with `destination path already exists and is not an empty directory`.
 
 ---
 
-## 2. Karar (Decision)
+## 2. Decision
 
-1. Self-hosted deployment aşamasında `actions/checkout@v4` aksiyonu tamamen kaldırılmıştır.
-2. Yerine yerinde (in-place) çalışan, dizin temizliği yapmayan ve yalnızca git farklarını çeken bir kabuk adımı (`Update Code`) eklenmiştir:
+1. Removed `actions/checkout@v4` completely from the self-hosted deployment job.
+2. Replaced it with an in-place shell step (`Update Code`) that fetches only the git diff without cleaning untracked directories:
    ```bash
    if [ ! -d .git ]; then
      git init
@@ -32,16 +32,16 @@ Ayrıca `actions/checkout` başarısız olduğunda bazen `.git` klasörünü sil
    git fetch --depth=1 origin main
    git reset --hard origin/main
    ```
-3. Ek güvence olarak `docker/backup/backup.sh` içinde oluşturulan tüm yedek dosyalarına ve `./backup` klasörüne `chmod 666 / 777` izinleri verilmiştir.
+3. As an extra safeguard, `docker/backup/backup.sh` applies `chmod 666 / 777` permissions to generated backup files and the `./backup` directory.
 
 ---
 
-## 3. Sonuçlar (Consequences)
+## 3. Consequences
 
-### Avantajlar:
-- Self-hosted runner üzerinde hiçbir dosya silme veya yetki çakışması (`EACCES`) yaşanmaz.
-- CI/CD hattı her push işleminde hatasız ve deterministik biçimde çalışır.
-- Yalnızca son commit fetch edildiği için (`--depth=1`) kod güncelleme adımı 2 saniyede tamamlanır.
+### Advantages
+- Eliminates file deletion and permission conflicts (`EACCES`) on the self-hosted runner.
+- Keeps CI/CD runs deterministic and reliable on every push.
+- Shallow fetch (`--depth=1`) finishes the code sync step in roughly 2 seconds.
 
-### Göze Alınan Kısıtlar:
-- Runner çalışma alanında `.gitignore` kapsamındaki dosyalar (ör. `.env`, `./backup/`) korunur; repo dışı geçici çöpler otomatik silinmez (ancak üretimde `.env` dosyasının korunması zaten istenen bir davranıştır).
+### Trade-offs
+- Files ignored by `.gitignore` (such as `.env` and `./backup/`) stay in the workspace; stray untracked files are not purged automatically (preserving `.env` in production is intentional).

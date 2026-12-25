@@ -1,124 +1,124 @@
-# İş Kuralları ve Finansal Mantık (Business Logic)
+# Business Logic and Financial Rules
 
-Bu belge, Site Yönetim Uygulamasının tüm çekirdek iş mantığını, borçlandırma mekanizmalarını, sayaç tüketim dağıtım formüllerini ve finansal kurallarını detaylandırır.
-
----
-
-## 1. Daire ve Sakin Yönetimi
-
-### Blok ve Daire Tanımları
-- Sitelerde çoklu blok yapısı esnek olarak desteklenir (Örn: "A Blok", "B Blok" veya müstakil binalar için boş/tek blok).
-- Daireler `Blok Adı (Opsiyonel)` ve `Kapı Numarası` ile tanımlanır.
-- Her daire için bağımsız olarak bir **Ev Sahibi (Kat Maliki)** ve isteğe bağlı aktif bir **Kiracı** tanımlanabilir. Bir dairede aynı anda en fazla bir aktif kiracı bulunabilir.
-
-### Daire Silme ve Veri Korunması (Soft Delete)
-- Daireler fiziksel olarak veritabanından silinmez (`is_active = false` bayrağı ile pasife alınır).
-- Amaç: Daireye ait geçmiş aidat tahakkukları, sayaç kayıtları, ödeme makbuzları ve finansal denetim izlerinin asla kaybolmamasını sağlamaktır.
-
-### Kiracı Değişimi ve Borç Yönetimi
-Bir daireden kiracı tahliye edildiğinde veya yeni bir kiracı atandığında, eski kiracının ödenmemiş borçları için yöneticiye üç seçenek sunulur:
-1. **Bırak:** Borç eski kiracının üzerinde kalmaya devam eder (yasal takip veya sonradan tahsilat için).
-2. **Ev Sahibine Devret:** Eski kiracının ödenmemiş tüm borç bakiyesi doğrudan kat malikine (ev sahibine) devredilir (`debts.debtor_user_id` güncellenir ve denetim geçmişine not düşülür).
-3. **Sil:** Ödenmemiş borçlar sistemden kalıcı olarak silinir.
+This document details the core business logic, debt accrual rules, utility meter distribution formulas, and financial policies of the Site Management Application.
 
 ---
 
-## 2. Aidat ve Borçlandırma Mantığı
+## 1. Apartment and Resident Management
 
-### Sabit Aidat ve Geçmiş Tutar Koruması
-- Aidat tutarı site bazında sabit tutar olarak belirlenir.
-- Aidat tutarı her güncellendiğinde `due_rates` tablosuna `valid_from` geçerlilik tarihi ile yeni bir satır olarak kaydedilir.
-- Geçmiş dönemlerin aidat tahakkukları asla geriye dönük etkilenmez; her dönemin borcu o dönemde geçerli olan tutar üzerinden korunur.
-- Yönetici yeni aidat tutarını belirlerken geçerlilik için iki seçenekten birini seçer:
-  - *Bu Aydan Geçerli:* İçinde bulunulan ayın başlangıcından itibaren uygulanır.
-  - *Gelecek Aydan Geçerli:* Bir sonraki ayın 1'inden itibaren yürürlüğe girer.
+### Block and Apartment Definitions
+- Multi-block layouts are supported flexibly (for example, "Block A", "Block B", or empty/single block for standalone buildings).
+- Each apartment is identified by `Block Name (Optional)` and `Door Number`.
+- Each apartment can independently link a **Property Owner** and an optional active **Tenant**. Only one active tenant may exist per apartment at any time.
 
-### Otomatik Aylık Borç Tahakkuku (Cron Scheduler)
-- Her ayın 1'inde gece yarısı sistem cron görevi (`robfig/cron`) otomatik olarak tetiklenir.
-- Sitedeki tüm aktif daireler için ilgili ayın aidat borcu (`type = 'due'`) tahakkuk ettirilir.
+### Soft Deletion and Audit Preservation
+- Apartments are never physically deleted from the database; they are marked inactive (`is_active = false`).
+- Historical dues accruals, meter readings, payment receipts, and financial audit trails remain intact.
 
-### Yönetici Dairesi Aidat Muafiyeti (`is_due_exempt`)
-- Yönetici olan kat maliklerinin veya kapıcı/görevli dairelerinin aylık aidattan muaf tutulması senaryosunu destekler.
-- Daire veya Aidat ekranından "Aidattan Muaf" (`is_due_exempt = true`) olarak işaretlenen dairelere, otomatik aylık cron veya manuel toplu tahakkuk çalıştığında aidat borcu yansıtılmaz.
-
-### Borç Muhatabı Kuralı
-1. **Rutin Aylık Aidat Borçları:**
-   - Dairede aktif bir kiracı varsa: Borç doğrudan **Kiracı'ya** tahakkuk ettirilir.
-   - Daire boşsa (kiracı yoksa): Borç doğrudan **Ev Sahibi'ne** tahakkuk ettirilir.
-2. **Demirbaş ve Yatırım Giderleri (`type = 'fixture'`):**
-   - Dairede kiracı olup olmamasından bağımsız olarak, bina demirbaş harcamaları, asansör yenileme, dış cephe mantolama gibi mülk yatırımları her zaman doğrudan **Ev Sahibi'ne** tahakkuk ettirilir.
+### Tenant Turnover and Debt Handling
+When removing a tenant or assigning a new one, the manager chooses one of three actions for the outgoing tenant's unpaid debts:
+1. **Leave:** Unpaid debts stay assigned to the former tenant (for follow-up or later collection).
+2. **Transfer to Owner:** All unpaid balances are reassigned to the property owner (`debts.debtor_user_id` is updated and noted in history).
+3. **Delete:** Unpaid debts are permanently removed.
 
 ---
 
-## 3. Tahsilat, Kısmi ve Fazla Ödeme Kuralları
+## 2. Dues and Debt Accrual
 
-- **Manuel Tahsilat:** Kredi kartı/sanal POS entegrasyonu yoktur. Ödemeler banka dekontu veya nakit kontrolü sonrası yönetici tarafından sisteme manuel girilir.
-- **Kısmi Ödeme (Eksik Ödeme):**
-  - Kat maliki veya kiracı borcun bir kısmını ödediğinde, kalan bakiye `debt_summary` view'ı üzerinden dinamik olarak hesaplanır (`remaining = total_amount - paid_amount`).
-  - Borcun durumu `partial` (kısmi ödendi) yapılır.
-  - Ödeme notuna otomatik olarak `[Eksik Ödeme: ₺X.XX]` etiketi eklenir.
-- **Fazla Ödeme:**
-  - Sakin yuvarlayarak veya sehven borç tutarının üzerinde bir ödeme gönderdiğinde, borcun kalan bakiyesi sıfırlanır ve durumu `paid` (tam ödendi) yapılır.
-  - Aradaki fazla ödenen fark otomatik olarak ödeme makbuzu notuna `[Fazla Ödeme: ₺X.XX]` şeklinde kaydedilir.
+### Fixed Dues and Rate History
+- Dues are configured as a fixed amount per site.
+- Every rate update inserts a new row in `due_rates` with a `valid_from` effective date.
+- Historical accruals are never retroactively altered; each period keeps the rate that was active for that month.
+- Managers select when a new rate takes effect:
+  - *Effective This Month:* Applies starting from the first day of the current month.
+  - *Effective Next Month:* Applies starting from the first day of the following month.
 
----
+### Automated Monthly Accrual (Cron Scheduler)
+- On the 1st of every month at midnight, the cron scheduler (`robfig/cron`) runs automatically.
+- It accrues that month's due (`type = 'due'`) for all active, non-exempt apartments.
 
-## 4. Sayaç Okuma ve Tüketime Dayalı Fatura Dağıtımı
+### Due Exemption (`is_due_exempt`)
+- Supports exempting manager or caretaker apartments from monthly dues.
+- Apartments marked `is_due_exempt = true` are skipped during both automated cron runs and manual monthly accrual triggers.
 
-Sitede merkezi tüketilip süzme sayaçlarla paylaştırılan kaynaklar (Su, Elektrik, Doğal Gaz vb.) için tüketim dağıtım algoritması şu şekilde çalışır:
-
-### 1. Fatura ve Ana Sayaç Girişi
-- Yönetici ilgili döneme ait (YYYY-MM) faturanın toplam tutarını, ana sayacın ilk ve son endeksini sisteme girer.
-- `Fatura Toplam Tüketimi = Ana Sayaç Son Endeks - Ana Sayaç İlk Endeks`
-- `Birim Fiyat = Fatura Tutarı / Fatura Toplam Tüketimi`
-
-### 2. Daire Süzme Sayaçları
-- Her daire için ilk ve son endeks kaydedilir (önceki dönemin son endeksi sistem tarafından otomatik ilk endeks olarak getirilir).
-- `Daire Tüketimi = Daire Son Endeks - Daire İlk Endeks`
-- `Daire Ham Tüketim Bedeli = Daire Tüketimi * Birim Fiyat`
-
-### 3. Ortak Alan Tüketimi (Site Yönetimi Borcu)
-- `Ortak Alan Tüketimi = Fatura Toplam Tüketimi - Tüm Dairelerin Tüketimleri Toplamı`
-- Ortak alan bedeli bina/site yönetiminin kendi genel gideridir; kesinlikle dairelere paylaştırılmaz ve dairelerin su/elektrik borcuna eklenmez.
-
-### 4. Borç Yuvarlama ve Kuruş Denkliği
-- Sakinlere küsuratlı kuruş borç çıkarmamak adına, dairelerin bireysel payları en yakın tam sayıya yuvarlanır:
-  $$\text{Daire Ücreti} = \text{round}(\text{Daire Tüketimi} \times \text{Birim Fiyat})$$
-- Dairelerin yuvarlanmış toplam tutarı ile ortak alan bedelinin toplamı ana faturaya kuruşu kuruşuna eşit olmak zorundadır. Yuvarlama farkı doğrudan site yönetiminin karşıladığı ortak alan bedeline yansıtılır:
-  $$\text{Ortak Alan Tutarı} = \text{Fatura Tutarı} - \sum \text{Daire Ücretleri}$$
-
-### 5. Dağıtım Tablosundaki Toplam Borç
-Sayaç dağıtım detay tablosunda daire için gösterilen **Toplam Borç**:
-$$\text{Toplam Borç} = \text{Bu Ayın Bireysel Ücreti} + \text{Varsa Önceki Dönemlerden Kalan Ödenmemiş Aynı Sayaç Borcu}$$
-Bu sayede yönetici dairenin hem bu ayki tüketim ücretini hem de geçmişten devreden ödenmemiş fatura borcunu aynı tabloda tek bakışta görür.
+### Debtor Assignment Rules
+1. **Routine Monthly Dues:**
+   - If the apartment has an active tenant, the debt is assigned to the **Tenant**.
+   - If the apartment is vacant (no active tenant), the debt is assigned to the **Owner**.
+2. **Fixtures and Capital Expenses (`type = 'fixture'`):**
+   - Regardless of occupancy, capital investments (elevator renewal, facade insulation, major repairs) are always assigned directly to the **Owner**.
 
 ---
 
-## 5. Masraf Takibi ve Fatura Belgeleri
+## 3. Payments, Partial Payments, and Overpayments
 
-- **Kategoriler:** Masraflar kategori bazlı işlenir (Elektrik/Su, Temizlik, Asansör Bakımı, Personel/Görevli, Demirbaş/Onarım, Genel Giderler). Site yöneticisi kategorileri kendi sitesi için ekleyebilir, güncelleyebilir veya silebilir.
-- **Fatura / Fiş Belgesi Yükleme:**
-  - Yeni masraf eklenirken opsiyonel olarak fatura belgesi yüklenebilir.
-  - Maksimum dosya boyutu **2 MB**'dır.
-  - İzin verilen formatlar: **PDF** (`application/pdf`) ve **JPEG** (`image/jpeg`).
-  - Güvenlik: Yalnızca dosya uzantısı değil, dosyanın ilk byte'ları (magic bytes) doğrulanır.
-  - Saklama: Dosya ikili verisi (binary) atomik olarak veritabanında `expense_invoices` tablosunda saklanır. Liste sorgularında bu binary alan çekilmez; sadece önizleme tıklandığında stream edilir.
-
----
-
-## 6. Şeffaf Kasa ve Devir Bakiyesi
-
-- Sitenin tüm gelirleri (tahsilatlar) ve masrafları sakinlerin ve yöneticinin erişimine açık şeffaf bir özet olarak sunulur.
-- **Açılış / Devir Bakiyesi (`initial_balance`):** Site yöneticisi, siteyi sisteme taşırken mevcut kasa/banka birikimini açılış bakiyesi olarak sisteme işleyebilir.
-- **Net Kasa Bakiyesi:**
-  $$\text{Net Kasa Bakiyesi} = \text{Açılış/Devir Bakiyesi} + \text{Toplam Yapılan Tahsilatlar} - \text{Toplam Masraflar}$$
+- **Manual Recording:** There is no credit card or virtual POS integration. Payments are recorded manually by the manager after verifying cash or bank transfers.
+- **Partial Payment:**
+  - When a resident pays less than the debt amount, the remaining balance is calculated dynamically via the `debt_summary` view (`remaining = total_amount - paid_amount`).
+  - The debt status transitions to `partial`.
+  - The payment note automatically appends `[Eksik Ödeme: ₺X.XX]` (underpayment tag emitted by the backend).
+- **Overpayment:**
+  - When a resident pays more than the debt amount (rounding or accidental extra transfer), the remaining balance becomes `0` and the debt status transitions to `paid`.
+  - The extra amount is automatically appended to the payment note as `[Fazla Ödeme: ₺X.XX]` (overpayment tag emitted by the backend).
 
 ---
 
-## 7. Fiyatlandırma, Self-Service Kayıt & Freemium Modeli
+## 4. Meter Reading and Consumption Distribution
 
-- **Self-Service Yönetici Kaydı ve Çoklu Site:** Dışarıdan site/apartman yöneticileri `/register` üzerinden kendi hesaplarını ve ilk sitelerini oluşturabilir, sonrasında `/admin` panelinden istedikleri kadar yeni site ekleyebilirler.
-- Model site bazlıdır:
-  - **Ücretsiz Katman (Free Tier):** Yöneticinin eklediği her bir sitede **10 daireye kadar** kullanım tamamen ücretsizdir (`apartment_limit = 10`).
-  - **Ücretli Katman:** 10 dairenin üzerindeki siteler için ek daire başına ücretlendirme uygulanır.
-- **Limit Aşımı Davranışı:** 10 daire sınırına ulaşıldığında sistem yeni daire ekleme butonunu ve API isteğini **tamamen bloke eder**. Daire eklenebilmesi için limitin Owner tarafından yükseltilmesi gerekir.
+For centrally billed utilities shared via apartment submeters (Water, Electricity, Natural Gas, etc.), distribution works as follows:
+
+### 1. Main Bill and Main Meter Entry
+- The manager enters the total bill amount for the billing period (`YYYY-MM`) along with the main meter's previous and current readings.
+- `Total Bill Consumption = Main Meter Current Reading - Main Meter Previous Reading`
+- `Unit Price = Bill Amount / Total Bill Consumption`
+
+### 2. Apartment Submeters
+- Previous and current readings are recorded for each apartment (the prior period's final reading pre-fills the next period's starting reading).
+- `Apartment Consumption = Current Reading - Previous Reading`
+- `Raw Apartment Charge = Apartment Consumption * Unit Price`
+
+### 3. Common Area Consumption (Management Expense)
+- `Common Area Consumption = Total Bill Consumption - Sum of All Apartment Consumptions`
+- The common area share is a building management expense; it is never added to individual apartments' utility debts.
+
+### 4. Integer Rounding and Exact Reconciliation
+- To avoid fractional balances for residents, individual apartment charges are rounded to the nearest integer:
+  $$\text{Apartment Charge} = \text{round}(\text{Apartment Consumption} \times \text{Unit Price})$$
+- The sum of all rounded apartment charges plus the common area amount must equal the main bill exactly. Any rounding difference is absorbed into the common area share:
+  $$\text{Common Area Amount} = \text{Bill Amount} - \sum \text{Apartment Charges}$$
+
+### 5. Total Debt in Distribution Table
+The **Total Debt** column shown per apartment in the meter distribution view is:
+$$\text{Total Debt} = \text{Current Period Charge} + \text{Unpaid Prior Debt for the Same Meter Type}$$
+This lets managers inspect both the newly billed amount and any carried-over balance in one row.
+
+---
+
+## 5. Expenses and Invoice Documents
+
+- **Categories:** Expenses are organized by category (Electricity/Water, Cleaning, Elevator Maintenance, Staff/Caretaker, Fixture/Repair, General Expenses). Managers can add, rename, or delete categories per site.
+- **Invoice / Receipt Uploads:**
+  - Managers may optionally attach an invoice or receipt when creating an expense.
+  - Maximum file size: **2 MB**.
+  - Allowed formats: **PDF** (`application/pdf`), **JPEG** (`image/jpeg`), **PNG** (`image/png`), **WEBP** (`image/webp`).
+  - Security: Both file extension and leading magic bytes are validated server-side.
+  - Storage: Binary payloads are stored atomically in `expense_invoices` in PostgreSQL. List queries omit binary columns; payloads are streamed only when previewed.
+
+---
+
+## 6. Transparent Treasury and Opening Balance
+
+- All site income (payments) and expenses are transparently visible to both managers and residents.
+- **Opening Balance (`initial_balance`):** Managers can enter and update the site's pre-existing cash/bank balance when onboarding.
+- **Net Cash Balance:**
+  $$\text{Net Cash Balance} = \text{Opening Balance} + \text{Total Collected Payments} - \text{Total Expenses}$$
+
+---
+
+## 7. Pricing, Self-Service Registration & Freemium Model
+
+- **Self-Service Registration & Multi-Site:** External managers can register their own account and first site via `/register`, then add additional sites from `/admin`.
+- Limits apply per site:
+  - **Free Tier:** Up to **10 apartments** per site completely free (`apartment_limit = 10`).
+  - **Paid Tier:** Sites above 10 apartments are billed per additional unit.
+- **Enforcement at Limit:** Once a site reaches 10 active apartments, both the UI and API block adding new apartments until the Owner raises `apartment_limit`.
